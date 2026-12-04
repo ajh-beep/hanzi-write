@@ -1,0 +1,416 @@
+// Data, progress, settings and stroke checking. Progress lives in this browser (localStorage).
+// Ported from HanziStudy/Models/*Store.swift and Writing/*.swift.
+'use strict';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+const Storage = {
+  get(key, fallback) {
+    try { const raw = localStorage.getItem('hanzi.' + key); return raw === null ? fallback : JSON.parse(raw); } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem('hanzi.' + key, JSON.stringify(value)); } catch { /* storage unavailable: keep in memory only */ }
+  },
+};
+
+// ---- Settings ----
+const SETTINGS_DEFAULTS = {
+  leniency: 1.0, showGrid: true, haptics: true, sessionSize: 20, newPerSession: 5, newMaxLevel: 1,
+  animationSpeed: 1.0, sentencesPerSession: 10, sentenceTaskMix: '',
+};
+const Settings = Object.assign({}, SETTINGS_DEFAULTS, Storage.get('settings', {}));
+function saveSettings() { Storage.set('settings', Settings); }
+
+// ---- Characters ----
+const HanziData = {
+  all: [], byLevel: {}, byChar: new Map(), searchKeys: [], strokes: null, strokesLoaded: false, levels: [1, 2, 3, 4, 5, 6],
+  async load(base) {
+    const res = await fetch(base + 'data/hanzi_index.json');
+    const entries = await res.json();
+    this.all = entries;
+    this.byLevel = {};
+    for (const h of entries) {
+      (this.byLevel[h.l] ??= []).push(h);
+      if (!this.byChar.has(h.c)) this.byChar.set(h.c, h);
+    }
+    this.searchKeys = entries.map(h => fold(`${h.c} ${h.p} ${h.d} ${h.w.map(w => w.w).join(' ')}`));
+  },
+  async loadStrokes(base) {
+    const res = await fetch(base + 'data/hanzi_strokes.json');
+    this.strokes = await res.json();
+    this.strokesLoaded = true;
+  },
+  hanzi(c) { return this.byChar.get(c); },
+  strokeData(c) {
+    const raw = this.strokes?.[c];
+    if (!raw) return null;
+    if (!raw._parsed) {
+      raw._parsed = {
+        paths: raw.s,
+        medians: raw.m.map(flat => { const pts = []; for (let i = 0; i + 1 < flat.length; i += 2) pts.push([flat[i], 900 - flat[i + 1]]); return pts; }),
+      };
+    }
+    return raw._parsed;
+  },
+  search(query, level) {
+    const q0 = query.trim();
+    const pool = this.all.map((h, i) => [i, h]).filter(([, h]) => !level || h.l === level);
+    if (!q0) return pool.map(([, h]) => h);
+    const han = Array.from(q0).filter(isHan);
+    if (han.length && han.length === Array.from(q0).filter(c => !/\s/.test(c)).length) {
+      const seen = new Set();
+      return han.filter(c => !seen.has(c) && seen.add(c)).map(c => this.byChar.get(c)).filter(h => h && (!level || h.l === level));
+    }
+    const q = fold(q0).replaceAll('v', 'u');
+    const matches = pool.filter(([i]) => this.searchKeys[i].includes(q)).map(([, h]) => h);
+    const exact = h => h.p.split(',').some(p => fold(p).trim() === q);
+    return matches.sort((a, b) => (exact(b) - exact(a)) || (a.id - b.id));
+  },
+};
+function fold(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+const primaryPinyin = h => h.p.split(',')[0].trim();
+const shortDefinition = h => h.d.split(';').slice(0, 2).map(x => x.trim()).join('; ');
+
+// ---- Character progress (Leitner boxes 0–7) ----
+const Progress = {
+  items: Storage.get('progress', {}),
+  intervals: { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30, 6: 60, 7: 120 },
+  get(c) { return this.items[c]; },
+  status(c) {
+    const p = this.items[c];
+    if (!p || p.box <= 0) return 'new';
+    if (p.box <= 2) return 'learning';
+    if (p.box <= 4) return 'known';
+    return 'mastered';
+  },
+  isDue(c, now = Date.now()) { const p = this.items[c]; return !!p && p.box > 0 && p.due <= now; },
+  dueCharacters(now = Date.now()) {
+    return Object.entries(this.items).filter(([, p]) => p.box > 0 && p.due <= now).sort((a, b) => a[1].due - b[1].due).map(([c]) => c);
+  },
+  record(c, grade, graded, now = Date.now()) {
+    const p = this.items[c] ?? { box: 0, due: 0, reviews: 0, perfectCount: 0, practiceCount: 0, lastPracticed: null, lastGrade: null };
+    p.practiceCount += 1;
+    p.lastPracticed = now;
+    const days = box => (this.intervals[box] ?? 1) * DAY;
+    if (graded) {
+      p.reviews += 1;
+      p.lastGrade = grade;
+      if (grade === 'perfect') { p.perfectCount += 1; p.box = Math.min(p.box + 1, 7); p.due = now + days(p.box); }
+      else if (grade === 'good') { p.box = Math.max(p.box, 1); p.due = now + days(p.box) * 0.6; }
+      else { p.box = 1; p.due = now + 10 * 60 * 1000; }
+    } else if (p.box === 0) {
+      p.box = 1; p.due = now;
+    }
+    this.items[c] = p;
+    Storage.set('progress', this.items);
+  },
+  resetAll() { this.items = {}; Storage.set('progress', this.items); },
+};
+
+function gradeFor(mistakes, hints, strokes) {
+  const errors = mistakes + hints;
+  if (errors === 0) return 'perfect';
+  if (errors <= Math.max(1, Math.floor(strokes / 5))) return 'good';
+  return 'again';
+}
+const GRADE_TITLES = { perfect: 'Perfect', good: 'Good', again: 'Keep practising' };
+
+// ---- Grammar ----
+const Grammar = {
+  all: [], byLevel: {}, items: Storage.get('grammar', {}),
+  intervals: { 1: 1, 2: 3, 3: 7, 4: 21, 5: 60 },
+  async load(base) {
+    const res = await fetch(base + 'data/grammar.json');
+    this.all = await res.json();
+    this.byLevel = {};
+    for (const p of this.all) (this.byLevel[p.level] ??= []).push(p);
+  },
+  get levels() { return Object.keys(this.byLevel).map(Number).sort((a, b) => a - b); },
+  point(id) { return this.all.find(p => p.id === id); },
+  status(p) {
+    const box = this.items[p.id]?.box ?? 0;
+    if (box === 0) return 'new';
+    if (box <= 2) return 'learning';
+    if (box <= 4) return 'known';
+    return 'mastered';
+  },
+  learnedCount(level) { return (this.byLevel[level] ?? []).filter(p => (this.items[p.id]?.box ?? 0) >= 3).length; },
+  practisedCount(level) { return (this.byLevel[level] ?? []).filter(p => (this.items[p.id]?.box ?? 0) > 0).length; },
+  due(now = Date.now()) {
+    return this.all.filter(p => { const i = this.items[p.id]; return i && i.box > 0 && i.due <= now; })
+      .sort((a, b) => this.items[a.id].due - this.items[b.id].due);
+  },
+  record(point, correct, total, now = Date.now()) {
+    if (total <= 0) return;
+    const p = this.items[point.id] ?? { box: 0, due: 0, practiceCount: 0, lastScore: null };
+    const score = correct / total;
+    p.practiceCount += 1;
+    p.lastScore = score;
+    p.box = score >= 0.8 ? Math.min(p.box + 1, 5) : 1;
+    p.due = now + (this.intervals[p.box] ?? 1) * DAY;
+    this.items[point.id] = p;
+    Storage.set('grammar', this.items);
+  },
+  resetAll() { this.items = {}; Storage.set('grammar', this.items); },
+};
+
+// ---- Sentence tasks ----
+const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning'];
+const TASK_TITLES = {
+  build: 'Build the sentence', write: 'Write the sentence', chooseMissing: 'Choose the missing character',
+  writeMissing: 'Write the missing character', meaning: 'Choose the meaning',
+};
+const FREQUENCIES = ['Off', 'Less', 'Normal', 'More'];
+const FREQ_WEIGHTS = [0, 1, 3, 6];
+
+class TaskMix {
+  constructor(stored = '') {
+    this.f = {};
+    for (const part of stored.split(',')) {
+      const [k, v] = part.split('=');
+      if (TASK_KINDS.includes(k) && /^[0-3]$/.test(v ?? '')) this.f[k] = Number(v);
+    }
+  }
+  get(kind) { return this.f[kind] ?? 2; }
+  set(kind, value) { this.f[kind] = value; }
+  get stored() { return TASK_KINDS.map(k => `${k}=${this.get(k)}`).join(','); }
+  get enabled() { return TASK_KINDS.filter(k => this.get(k) !== 0); }
+}
+
+const Sentences = {
+  saved: Storage.get('seen', { count: 0, keys: [] }),
+  _keys: null,
+  get keys() { return this._keys ??= new Set(this.saved.keys); },
+  get seenCount() { return this.saved.count; },
+  generator() { return new SentenceGenerator(c => Progress.status(c) !== 'new'); },
+  canMakeSentence(gen) { return gen.generate(1, this.keys, 400).length > 0; },
+  makeTasks(count, mix, gen, canWrite) {
+    if (!mix.enabled.length) return [];
+    const drafts = gen.generate(count, this.keys);
+    const kinds = Sentences.plan(drafts.length, mix);
+    return kinds.map((kind, i) => this.task(drafts[i], kind, mix, gen, canWrite));
+  },
+  markSeen(sentence) {
+    const keys = sentence.keys;
+    if (keys.every(k => this.keys.has(k))) return;
+    keys.forEach(k => this.keys.add(k));
+    this.saved = { count: this.saved.count + 1, keys: [...this.keys] };
+    Storage.set('seen', this.saved);
+  },
+  resetSeen() { this.saved = { count: 0, keys: [] }; this._keys = null; Storage.set('seen', this.saved); },
+  unlockSuggestions(limit = 8) {
+    const words = new Set([...Lexicon.pronouns, ...Lexicon.roles, ...Lexicon.nationalities, ...Lexicon.nouns, ...Lexicon.verbs,
+      ...Lexicon.activities, ...Lexicon.places, ...Lexicon.transports, ...Lexicon.adjectives, ...Lexicon.times].map(x => x.zh).concat(Lexicon.grammarWords));
+    const counts = {};
+    for (const w of words) {
+      const missing = [...new Set(hanziIn(w).filter(c => Progress.status(c) === 'new'))];
+      if (missing.length === 1) counts[missing[0]] = (counts[missing[0]] ?? 0) + 1;
+    }
+    return Object.entries(counts).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0])).slice(0, limit).map(([character, count]) => ({ character, count }));
+  },
+  grammarTasks(point, mix, gen, otherMeanings, canWrite) {
+    const focus = point.focus;
+    if (point.practice) {
+      const drafts = gen.generate(6, this.keys, 5000, point.practice);
+      if (drafts.length >= 3) {
+        const m = mix.enabled.length ? mix : new TaskMix('');
+        const kinds = Sentences.plan(drafts.length, m);
+        return { tasks: kinds.map((k, i) => this.task(drafts[i], k, m, gen, canWrite, focus)), generated: true };
+      }
+    }
+    const recognise = [], build = [];
+    point.examples.forEach((ex, i) => {
+      const s = new Sentence(ex.zh, ex.en, [], new Set([point.id]));
+      const hz = s.hanzi;
+      const wrong = shuffle([...new Set(otherMeanings.filter(m => m !== s.english))]).slice(0, 3);
+      if (i % 2 === 1 && wrong.length >= 2) {
+        recognise.push({ sentence: s, kind: 'meaning', targets: [], choices: shuffle(wrong.concat([s.english])) });
+      } else {
+        const c = Sentences.missingCandidates(hz, focus);
+        if (c.length) recognise.push({ sentence: s, kind: 'chooseMissing', targets: [c[randInt(c.length)]] });
+      }
+      build.push({ sentence: s, kind: 'build', targets: hz.map((_, j) => j) });
+    });
+    return { tasks: shuffle(recognise).concat(shuffle(build)), generated: false };
+  },
+  missingCandidates(hz, focus = []) {
+    const all = hz.map((_, i) => i);
+    const focused = all.filter(i => focus.includes(hz[i]));
+    if (focused.length) return focused;
+    const single = all.filter(i => hz.filter(x => x === hz[i]).length === 1);
+    return single.length ? single : all;
+  },
+  plan(n, mix) {
+    const kinds = [];
+    for (let i = 0; i < n; i++) {
+      let options = mix.enabled;
+      if (options.length > 1 && kinds.length) options = options.filter(k => k !== kinds[kinds.length - 1]);
+      const total = options.reduce((t, k) => t + FREQ_WEIGHTS[mix.get(k)], 0);
+      if (total <= 0) break;
+      let r = randInt(total);
+      for (const k of options) { r -= FREQ_WEIGHTS[mix.get(k)]; if (r < 0) { kinds.push(k); break; } }
+    }
+    return kinds;
+  },
+  task(draft, kind, mix, gen, canWrite, focus = []) {
+    const order = [kind].concat(['writeMissing', 'chooseMissing', 'build', 'meaning', 'write'].filter(k => k !== kind && mix.get(k) !== 0));
+    for (const k of order) {
+      const t = this.make(k, draft, gen, canWrite, focus);
+      if (t) return t;
+    }
+    return { sentence: draft.sentence, kind: 'build', targets: draft.sentence.hanzi.map((_, i) => i) };
+  },
+  make(kind, draft, gen, canWrite, focus) {
+    const s = draft.sentence, hz = s.hanzi, all = hz.map((_, i) => i);
+    const candidates = Sentences.missingCandidates(hz, focus);
+    switch (kind) {
+      case 'build': return { sentence: s, kind, targets: all };
+      case 'write':
+        if (hz.length > 5 || s.alternatives.length || !hz.every(canWrite)) return null;
+        return { sentence: s, kind, targets: all };
+      case 'writeMissing': {
+        const c = candidates.filter(i => canWrite(hz[i]));
+        return c.length ? { sentence: s, kind, targets: [c[randInt(c.length)]] } : null;
+      }
+      case 'chooseMissing':
+        return candidates.length ? { sentence: s, kind, targets: [candidates[randInt(candidates.length)]] } : null;
+      case 'meaning': {
+        const wrong = gen.wrongMeanings(draft, 3);
+        if (wrong.length < 2) return null;
+        return { sentence: s, kind, targets: [], choices: shuffle(wrong.concat([s.english])) };
+      }
+    }
+    return null;
+  },
+};
+
+// ---- Stroke checking ----
+const StrokeMatcher = {
+  sampleCount: 24,
+  minimumUserLength: 6,
+  dist: (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+  length(pts) { let t = 0; for (let i = 1; i < pts.length; i++) t += this.dist(pts[i - 1], pts[i]); return t; },
+  resample(points, count) {
+    if (!points.length || count < 2) return [];
+    const first = points[0], last = points[points.length - 1];
+    const total = this.length(points);
+    if (points.length < 2 || total <= 0) return Array(count).fill(first);
+    const step = total / (count - 1);
+    const result = [first];
+    let segStart = first, travelled = 0, target = step, i = 1;
+    while (i < points.length && result.length < count - 1) {
+      const segEnd = points[i];
+      const segLen = this.dist(segStart, segEnd);
+      if (segLen > 0 && travelled + segLen >= target) {
+        const t = (target - travelled) / segLen;
+        const p = [segStart[0] + (segEnd[0] - segStart[0]) * t, segStart[1] + (segEnd[1] - segStart[1]) * t];
+        result.push(p);
+        travelled = target;
+        segStart = p;
+        target += step;
+      } else {
+        travelled += segLen;
+        segStart = segEnd;
+        i += 1;
+      }
+    }
+    while (result.length < count) result.push(last);
+    result[count - 1] = last;
+    return result;
+  },
+  evaluate(user, median, leniency) {
+    const n = this.sampleCount;
+    const u = this.resample(user, n), m = this.resample(median, n);
+    if (u.length !== n || m.length !== n) return { average: Infinity, ok: false };
+    const d = u.map((p, i) => this.dist(p, m[i]));
+    const average = d.reduce((a, b) => a + b, 0) / n;
+    const maximum = Math.max(...d);
+    const userLength = this.length(user), medianLength = this.length(median);
+    let ok = average <= 165 * leniency && maximum <= 300 * leniency && d[0] <= 230 * leniency && d[n - 1] <= 230 * leniency;
+    if (ok) {
+      const minL = medianLength * (0.5 / leniency) - 60, maxL = medianLength * (2.4 * leniency) + 160;
+      ok = userLength >= minL && userLength <= maxL;
+    }
+    if (ok && medianLength > 80 && userLength > 30) {
+      const mv = [m[n - 1][0] - m[0][0], m[n - 1][1] - m[0][1]], uv = [u[n - 1][0] - u[0][0], u[n - 1][1] - u[0][1]];
+      const mN = Math.hypot(...mv), uN = Math.hypot(...uv);
+      if (mN > medianLength * 0.3 && uN > 15) {
+        const cos = (mv[0] * uv[0] + mv[1] * uv[1]) / (mN * uN);
+        if (cos < 0.35) ok = false;
+      }
+    }
+    return { average, ok };
+  },
+  bestMatch(user, medians, from, to, leniency) {
+    let best = null, bestD = Infinity;
+    for (let i = from; i < to; i++) {
+      const e = this.evaluate(user, medians[i], leniency);
+      if (e.ok && e.average < bestD) { best = i; bestD = e.average; }
+    }
+    return best;
+  },
+  judge(user, medians, current, leniency) {
+    const expected = this.evaluate(user, medians[current], leniency);
+    if (expected.ok) {
+      const other = this.bestMatch(user, medians, current + 1, medians.length, leniency);
+      if (other !== null && this.evaluate(user, medians[other], leniency).average < expected.average * 0.6) return { order: other };
+      return 'correct';
+    }
+    const other = this.bestMatch(user, medians, current + 1, medians.length, leniency);
+    return other !== null ? { order: other } : 'miss';
+  },
+};
+
+/// One attempt at writing one character. Nothing is judged until check().
+class WritingSession {
+  constructor(hanzi, data, mode, leniency) {
+    Object.assign(this, { hanzi, data, mode, leniency, userStrokes: [], hintsUsed: 0, hintStroke: null, results: null });
+  }
+  get strokeCount() { return this.data.medians.length; }
+  get isChecked() { return this.results !== null; }
+  get nextStroke() { return this.userStrokes.length; }
+  get correctCount() { return this.results ? this.results.filter(r => r === 'correct').length : 0; }
+  get mistakes() { return this.results ? this.results.filter(r => r !== 'correct').length : 0; }
+  get allCorrect() { return this.isChecked && this.mistakes === 0; }
+  get grade() { return gradeFor(this.mistakes, this.hintsUsed, this.strokeCount); }
+  addStroke(points) {
+    if (this.isChecked || StrokeMatcher.length(points) < StrokeMatcher.minimumUserLength) return false;
+    this.userStrokes.push(points); this.hintStroke = null; return true;
+  }
+  undo() { if (!this.isChecked && this.userStrokes.length) { this.userStrokes.pop(); this.hintStroke = null; } }
+  clear() { if (!this.isChecked) { this.userStrokes = []; this.hintStroke = null; } }
+  requestHint() {
+    if (this.isChecked || this.nextStroke >= this.strokeCount) return false;
+    this.hintsUsed += 1; this.hintStroke = this.nextStroke; return true;
+  }
+  check() {
+    if (this.isChecked || !this.userStrokes.length) return;
+    const medians = this.data.medians;
+    const out = this.userStrokes.map((stroke, i) => {
+      if (i >= this.strokeCount) return 'extra';
+      const j = StrokeMatcher.judge(stroke, medians, i, this.leniency);
+      if (j === 'correct') return 'correct';
+      if (j !== 'miss') return j;
+      const earlier = StrokeMatcher.bestMatch(stroke, medians, 0, i, this.leniency);
+      return earlier !== null ? { order: earlier } : 'wrong';
+    });
+    for (let i = this.userStrokes.length; i < this.strokeCount; i++) out.push('missing');
+    this.hintStroke = null;
+    this.results = out;
+  }
+  get summary() {
+    const r = this.results;
+    if (!r) return '';
+    if (this.mistakes === 0) return `All ${this.strokeCount} strokes correct`;
+    const list = idx => (idx.length === 1 ? 'stroke ' : 'strokes ') + idx.map(i => i + 1).join(', ');
+    const wrong = r.map((x, i) => (x === 'wrong' ? i : -1)).filter(i => i >= 0);
+    const order = r.map((x, i) => (typeof x === 'object' ? i : -1)).filter(i => i >= 0);
+    const missing = r.filter(x => x === 'missing').length, extra = r.filter(x => x === 'extra').length;
+    const parts = [];
+    if (wrong.length) parts.push(`${list(wrong)} wrong`);
+    if (order.length) parts.push(`${list(order)} out of order`);
+    if (missing) parts.push(`${missing} missing`);
+    if (extra) parts.push(`${extra} extra`);
+    return `${this.correctCount} of ${this.strokeCount} correct · ` + parts.join(', ');
+  }
+}
