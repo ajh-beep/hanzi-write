@@ -292,13 +292,8 @@ function WritingBoard(session) {
       base.append(r.el);
       if (playHint) r.play(0.9); else r.el.setAttribute('opacity', 1), r.play(0.01);
     }
-    // Corrections: one stroke at a time is shaded blue with its number and direction (the others
-    // stay as grey outline). The learner's wrong strokes fade so they don't compete.
-    const focus = session.isChecked ? session.focusStroke : null;
-    if (session.results) {
-      if (focus !== null) base.append(glyphPath(d.paths[focus], 'answer focus'));
-      if (focus !== null) corrections = strokeGuides(d.medians, [focus], focus);
-    }
+    // After checking, a wrong attempt is just the learner's strokes in thin red over the grey
+    // character; no correction is drawn on top.
     session.userStrokes.forEach((st, i) => {
       // A character with any mistake is drawn entirely in thin red over the grey reference.
       const wrong = session.isChecked && !session.allCorrect;
