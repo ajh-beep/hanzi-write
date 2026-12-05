@@ -348,13 +348,15 @@ class ReviewSession {
   }
   get item() { return this.queue[this.index]; }
 
-  make(retry = false) {
+  /// `stage` is null for the item's own attempt. Retry runs 'trace' (walk through the numbered
+  /// strokes) and then 'recall' (the same character on a blank board). Retries aren't graded.
+  make(stage = null) {
     const item = this.item;
     const hz = item && HanziData.hanzi(item.c);
     const data = hz && HanziData.strokeData(item.c);
-    // Retry walks through the strokes (Trace, every stroke numbered) rather than another free attempt.
-    this.session = data ? new WritingSession(hz, data, retry ? 'trace' : item.mode, Settings.leniency) : null;
-    this.isRetry = retry;
+    this.session = data ? new WritingSession(hz, data, stage ?? item.mode, Settings.leniency) : null;
+    this.retryStage = stage;
+    this.isRetry = stage !== null;
   }
 
   finishCurrent() {
@@ -377,16 +379,24 @@ class ReviewSession {
     if (!s && HanziData.strokesLoaded) this.make();
     return h('div', { class: 'stack tight' },
       h('progress', { value: this.index, max: this.queue.length }),
-      h('div', { class: 'meta-row' }, h('span', null, this.isRetry ? 'Learn the strokes: trace it' : item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points'),
+      h('div', { class: 'meta-row' }, h('span', null, this.retryStage === 'trace' ? 'Learn the strokes: trace it'
+          : this.retryStage === 'recall' ? 'Now write it from memory'
+            : item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points'),
         h('span', { class: 'num' }, `${this.index + 1} / ${this.queue.length}`)),
-      characterPrompt(hz, item.mode !== 'recall' || this.isRetry || s?.isChecked),
+      characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked),
       this.session ? writingArea(this.session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
-        onChecked: () => { this.finishCurrent(); this.refresh(); },
-        result: () => resultCard(this.session, [
-          button('Retry', () => { this.make(true); this.refresh(); }),
-          primaryButton(this.index + 1 < this.queue.length ? 'Continue' : 'Finish', () => { this.index++; this.make(); this.refresh(); }),
-        ]),
+        onChecked: done => {
+          this.finishCurrent();
+          // A clean walkthrough goes straight to the blank board for the same character.
+          if (this.retryStage === 'trace' && done.allCorrect) this.make('recall');
+          this.refresh();
+        },
+        result: () => resultCard(this.session, this.retryStage === 'trace'
+          ? [button('Trace again', () => { this.make('trace'); this.refresh(); }),
+            primaryButton('Now from memory', () => { this.make('recall'); this.refresh(); })]
+          : [button('Retry', () => { this.make('trace'); this.refresh(); }),
+            primaryButton(this.index + 1 < this.queue.length ? 'Continue' : 'Finish', () => { this.index++; this.make(); this.refresh(); })]),
       }) : loading('Loading strokes…'));
   }
 
