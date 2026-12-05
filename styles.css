@@ -391,19 +391,19 @@ p.note { padding: 10px 12px; border-radius: 12px; }
   #app { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
 .note.card { flex-direction: row; }
-/* Stroke guides: number at the starting end and an arrow for direction, both in the stroke's own hue. */
-:root { --sg-l: 42%; --sg-text: #ffffff; --sg-tint-l: 86%; --sg-tint-s: 55%; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sg-l: 66%; --sg-text: #0e1211; --sg-tint-l: 30%; --sg-tint-s: 35%; } }
-:root[data-theme="dark"] { --sg-l: 66%; --sg-text: #0e1211; --sg-tint-l: 30%; --sg-tint-s: 35%; }
-.board .sg { opacity: 0.6; --sg: hsl(var(--sh) 62% var(--sg-l)); }
-.board .sg.on { opacity: 1; }
-.board .sg .arrow { fill: none; stroke: var(--sg); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
-.board .sg .head { fill: var(--sg); }
-.board .sg .leader { stroke: var(--sg); stroke-width: 5; stroke-dasharray: 2 9; stroke-linecap: round; }
-.board .sg .badge { fill: var(--sg); stroke: var(--surface); stroke-width: 5; }
-.board .sg text { fill: var(--sg-text); font-weight: 700; font-family: var(--font-ui); }
-.board .outline.tint { fill: hsl(var(--sh) var(--sg-tint-s) var(--sg-tint-l)); }
-.board .chart-fill { fill: hsl(var(--sh) 62% var(--sg-l)); }
+/* Stroke guides: number at the starting end and an arrow for direction. The current stroke is
+   bold blue; every other stroke's guide is small and grey so the next one stands out. */
+.board .sg .arrow { fill: none; stroke: var(--muted); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+.board .sg .head { fill: var(--muted); opacity: 0.4; }
+.board .sg .leader { stroke: var(--muted); stroke-width: 4; stroke-dasharray: 2 9; stroke-linecap: round; opacity: 0.5; }
+.board .sg .badge { fill: var(--muted); opacity: 0.55; stroke: var(--surface); stroke-width: 4; }
+.board .sg text { fill: var(--surface); font-weight: 700; font-family: var(--font-ui); }
+.board .sg.on .arrow { stroke: var(--accent); stroke-width: 12; opacity: 1; }
+.board .sg.on .head { fill: var(--accent); opacity: 1; }
+.board .sg.on .leader { stroke: var(--accent); opacity: 1; }
+.board .sg.on .badge { fill: var(--accent); opacity: 1; stroke-width: 5; }
+.board .sg.on text { fill: var(--on-accent); }
+.board .outline.next { fill: var(--accent); opacity: 0.3; }
 
 /* Writing screens: the board takes whatever height is left, so the buttons under it stay on screen.
    Browsers without container queries keep the size set on .board above. */
