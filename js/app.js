@@ -211,9 +211,24 @@ function characterPrompt(hz, showCharacter) {
 }
 
 /// Board plus hint/undo/clear and Next, then the result once checked.
-function writingArea(session, { onChecked, result, onWatch }) {
+/// Board plus hint/undo/clear and Next. Next checks the character: when every stroke is right,
+/// `onPassed` runs after a short "Perfect" flash so one tap moves on; otherwise `result` shows the corrections.
+function writingArea(session, { onChecked, onPassed, result, onWatch }) {
   const board = WritingBoard(session);
   const below = h('div', { class: 'below' });
+  const wrap = h('div', { class: 'writing' }, h('div', { class: 'board-wrap' }, board.el), below);
+  const check = () => {
+    session.check();
+    haptic(session.allCorrect);
+    board.update();
+    const passed = session.allCorrect && !!onPassed;
+    if (passed) {
+      setKids(below, h('div', { class: `result pass ${session.grade}`, role: 'status' },
+        h('div', { class: 'result-title' }, Icons.check(), GRADE_TITLES[session.grade])));
+    }
+    onChecked?.(session, passed);
+    if (passed) setTimeout(() => { if (wrap.isConnected) onPassed(session); }, 650);
+  };
   const fill = () => {
     if (session.isChecked) { setKids(below, result(session)); return; }
     setKids(below, 
@@ -223,11 +238,11 @@ function writingArea(session, { onChecked, result, onWatch }) {
         h('button', { class: 'ctl', disabled: !session.userStrokes.length, onclick: () => { session.undo(); board.update(); fill(); } }, Icons.undo(), 'Undo'),
         h('button', { class: 'ctl', disabled: !session.userStrokes.length, onclick: () => { session.clear(); board.update(); fill(); } }, Icons.clear(), 'Clear'),
         onWatch ? h('button', { class: 'ctl', onclick: onWatch }, Icons.order(), 'Stroke order') : null),
-      primaryButton('Next', () => { session.check(); haptic(session.allCorrect); board.update(); onChecked(session); }, !session.userStrokes.length));
+      primaryButton('Next', check, !session.userStrokes.length));
   };
   board.onChange = fill;
   fill();
-  return h('div', { class: 'writing' }, h('div', { class: 'board-wrap' }, board.el), below);
+  return wrap;
 }
 
 function resultCard(session, actions) {
@@ -267,7 +282,12 @@ class PracticeScreen {
       characterPrompt(this.hz, this.mode !== 'recall' || s?.isChecked),
       s ? writingArea(s, {
         onWatch: () => App.present(new StrokeOrderSheet(this.hz)),
-        onChecked: () => { Progress.record(this.hz.c, s.grade, this.mode === 'recall'); this.refresh(); },
+        onChecked: (_, passed) => { Progress.record(this.hz.c, s.grade, this.mode === 'recall'); if (!passed) this.refresh(); },
+        onPassed: () => {
+          if (this.mode !== 'recall') { this.mode = next; this.restart(); this.refresh(); return; }
+          toast(`${this.hz.c} written from memory: ${GRADE_TITLES[s.grade]}`);
+          if (App.top === this) App.pop();
+        },
         result: () => resultCard(s, [
           button('Again', () => { this.restart(); this.refresh(); }),
           this.mode !== 'recall'
@@ -367,7 +387,8 @@ class ReviewSession {
       characterPrompt(hz, item.mode !== 'recall' || s?.isChecked),
       this.session ? writingArea(this.session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
-        onChecked: () => { this.finishCurrent(); this.refresh(); },
+        onChecked: (_, passed) => { this.finishCurrent(); if (!passed) this.refresh(); },
+        onPassed: () => { this.index++; this.make(); this.refresh(); },
         result: () => resultCard(this.session, [
           button('Retry', () => { this.make(true); this.refresh(); }),
           primaryButton(this.index + 1 < this.queue.length ? 'Continue' : 'Finish', () => { this.index++; this.make(); this.refresh(); }),
@@ -580,7 +601,9 @@ function writeQuestion(sentence, targets, onFinish, onExplain) {
     });
     setKids(root, sentenceSlots(sentence, entries, states),
       session ? writingArea(session, {
-        onChecked: s => { results.push(s.allCorrect); Progress.record(s.hanzi.c, s.grade, true); render(); },
+        onChecked: (s, passed) => { results.push(s.allCorrect); Progress.record(s.hanzi.c, s.grade, true); if (!passed) render(); },
+        // A correct character moves straight to the next one; the last one shows Explain and Continue like other tasks.
+        onPassed: () => { if (isLast()) render(); else { step++; make(); render(); } },
         result: s => h('div', { class: 'stack tight center' },
           h('p', { class: s.allCorrect ? 'jade strong' : 'cinnabar strong' }, s.allCorrect ? 'Correct' : s.summary),
           h('div', { class: 'actions' }, isLast() ? explainButton(onExplain) : null,
