@@ -218,23 +218,15 @@ function WritingBoard(session) {
     const r = svg.getBoundingClientRect();
     return [(e.clientX - r.left) * 1024 / r.width, (e.clientY - r.top) * 1024 / r.height];
   };
-  svg.addEventListener('pointerdown', e => {
-    if (session.isChecked || (e.button && e.button !== 0)) return;
-    e.preventDefault();
-    try { svg.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    pts = [toGlyph(e)];
-    live.setAttribute('d', polyD(pts));
-  });
-  svg.addEventListener('pointermove', e => {
+  // Finger input uses touch events. On iPhone Safari, drawing with pointer events either loses the
+  // stroke (the touch gets cancelled) or, with pointer capture, swallows the next tap on any button.
+  // Mouse and pen still use pointer events.
+  const start = p => { if (session.isChecked) return false; pts = [p]; live.setAttribute('d', polyD(pts)); return true; };
+  const move = list => {
     if (!pts) return;
-    e.preventDefault();
-    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    for (const ev of (events.length ? events : [e])) {
-      const p = toGlyph(ev);
-      if (StrokeMatcher.dist(pts[pts.length - 1], p) >= 3) pts.push(p);
-    }
+    for (const p of list) if (StrokeMatcher.dist(pts[pts.length - 1], p) >= 3) pts.push(p);
     live.setAttribute('d', polyD(pts));
-  });
+  };
   const end = () => {
     if (!pts) return;
     session.addStroke(pts);
@@ -243,8 +235,42 @@ function WritingBoard(session) {
     api.update();
     api.onChange?.();
   };
-  svg.addEventListener('pointerup', end);
-  svg.addEventListener('pointercancel', end);
+
+  let touchId = null;
+  const ours = e => [...e.changedTouches].find(t => t.identifier === touchId);
+  svg.addEventListener('touchstart', e => {
+    if (touchId !== null || e.touches.length > 1) return;
+    const t = e.changedTouches[0];
+    if (start(toGlyph(t))) { touchId = t.identifier; e.preventDefault(); }
+  }, { passive: false });
+  svg.addEventListener('touchmove', e => {
+    const t = ours(e);
+    if (!t) return;
+    e.preventDefault();
+    move([toGlyph(t)]);
+  }, { passive: false });
+  const touchEnd = e => {
+    if (!ours(e)) return;
+    touchId = null;
+    end();
+  };
+  svg.addEventListener('touchend', touchEnd);
+  svg.addEventListener('touchcancel', touchEnd);
+
+  svg.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || (e.button && e.button !== 0)) return;
+    if (!start(toGlyph(e))) return;
+    e.preventDefault();
+    try { svg.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  svg.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' || !pts) return;
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    move((events.length ? events : [e]).map(toGlyph));
+  });
+  const pointerEnd = e => { if (e.pointerType !== 'touch') end(); };
+  svg.addEventListener('pointerup', pointerEnd);
+  svg.addEventListener('pointercancel', pointerEnd);
 
   api.update = (playHint = false) => {
     base.replaceChildren();

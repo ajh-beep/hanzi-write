@@ -89,7 +89,8 @@ function mountScreen(screen, lead) {
   const rightBox = h('div', { class: 'bar-right' });
   const header = h('header', { class: 'topbar' }, h('div', { class: 'bar-left' }, left), title, rightBox);
   const body = h('div', { class: 'scroll' });
-  const inner = h('div', { class: 'content' });
+  // Writing screens fill the height so the board shrinks to keep its buttons on screen.
+  const inner = h('div', { class: screen.fill ? 'content fill' : 'content' });
   body.append(inner);
   const fill = () => {
     title.textContent = screen.title;
@@ -258,7 +259,7 @@ class StrokeOrderSheet {
 
 /// Free practice of one character in any mode.
 class PracticeScreen {
-  constructor(hz, mode) { this.hz = hz; this.mode = mode; this.restart(); }
+  constructor(hz, mode) { this.hz = hz; this.mode = mode; this.fill = true; this.restart(); }
   get title() { return MODES[this.mode].title; }
 
   restart() {
@@ -338,6 +339,7 @@ class ReviewSession {
   constructor(title, items) {
     this.title = title; this.queue = items; this.index = 0; this.results = []; this.requeued = new Set();
     this.needsStrokes = true;
+    this.fill = true;
     this.make();
   }
   get item() { return this.queue[this.index]; }
@@ -446,7 +448,7 @@ class SentencesHome {
 
 class SentenceSession {
   constructor(tasks, { title = 'Sentences', countsAsSeen = true, onFinish = null } = {}) {
-    Object.assign(this, { tasks, title, countsAsSeen, onFinish, index: 0, results: [], current: null });
+    Object.assign(this, { tasks, title, countsAsSeen, onFinish, index: 0, results: [], current: null, fill: true });
   }
 
   content() {

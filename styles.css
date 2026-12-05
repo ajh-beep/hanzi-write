@@ -398,3 +398,10 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .board .sg .head { fill: var(--accent); opacity: 0.85; }
 .board .sg .badge { fill: var(--accent); stroke: var(--surface); stroke-width: 5; }
 .board .sg text { fill: var(--on-accent); font: 700 36px var(--font-ui); }
+/* Writing screens: the board takes whatever height is left, so the buttons under it stay on screen.
+   Browsers without container queries keep the size set on .board above. */
+.content.fill { height: 100%; display: flex; flex-direction: column; }
+.content.fill > .stack, .fill .session, .fill .question, .fill .writing { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fill .board-wrap { flex: 1 1 auto; min-height: 190px; container-type: size; align-items: center; }
+.fill .board { width: min(100cqw, 100cqh, 440px); }
+.content.fill > .summary { flex: 1 1 auto; }
