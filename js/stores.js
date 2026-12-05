@@ -373,6 +373,19 @@ class WritingSession {
   get mistakes() { return this.results ? this.results.filter(r => r !== 'correct').length : 0; }
   get allCorrect() { return this.isChecked && this.mistakes === 0; }
   get grade() { return gradeFor(this.mistakes, this.hintsUsed, this.strokeCount); }
+  /// Reference strokes that need correcting (wrong, out of order or missing), in order.
+  get mistakeStrokes() {
+    return this.results ? this.results.slice(0, this.strokeCount).map((r, i) => (r === 'correct' ? -1 : i)).filter(i => i >= 0) : [];
+  }
+  /// The correction currently shown, as an index into mistakeStrokes.
+  get focusStroke() { const m = this.mistakeStrokes; return m.length ? m[Math.min(this.focus ?? 0, m.length - 1)] : null; }
+  /// One line about the correction in focus.
+  describeMistake(i) {
+    const r = this.results?.[i];
+    if (r === 'missing') return `Stroke ${i + 1} is missing`;
+    if (r && typeof r === 'object') return `Stroke ${i + 1}: you drew stroke ${r.order + 1} here`;
+    return `Stroke ${i + 1} was off`;
+  }
   addStroke(points) {
     if (this.isChecked || StrokeMatcher.length(points) < StrokeMatcher.minimumUserLength) return false;
     this.userStrokes.push(points); this.hintStroke = null; return true;

@@ -227,8 +227,21 @@ function writingArea(session, { onChecked, result, onWatch }) {
     board.update();
     onChecked(session);
   };
+  /// After checking: which correction is shown, with arrows to step through several.
+  const mistakeNav = () => {
+    const m = session.mistakeStrokes;
+    if (m.length < 2) return null;    // one mistake: the board and result card already say it
+    const k = Math.min(session.focus ?? 0, m.length - 1);
+    const go = delta => { session.focus = (k + delta + m.length) % m.length; board.update(); fill(); };
+    return h('div', { class: 'mistake-nav' },
+      m.length > 1 ? h('button', { class: 'icon-btn', 'aria-label': 'Previous mistake', onclick: () => go(-1) }, Icons.back()) : null,
+      h('div', { class: 'mistake-text' },
+        m.length > 1 ? h('span', { class: 'muted small num' }, `Mistake ${k + 1} of ${m.length}`) : null,
+        h('span', null, session.describeMistake(m[k]))),
+      m.length > 1 ? h('button', { class: 'icon-btn flip', 'aria-label': 'Next mistake', onclick: () => go(1) }, Icons.back()) : null);
+  };
   const fill = () => {
-    if (session.isChecked) { setKids(below, result(session)); return; }
+    if (session.isChecked) { setKids(below, mistakeNav(), result(session)); return; }
     setKids(below, 
       h('p', { class: 'status num' }, `${session.userStrokes.length} of ${session.strokeCount} strokes drawn`),
       h('div', { class: 'controls' },

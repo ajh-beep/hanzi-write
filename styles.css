@@ -259,8 +259,9 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 .board .guide { stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 16 14; }
 .board .outline { fill: var(--outline); }
 .board .ink { fill: none; stroke: var(--ink); stroke-width: 30; stroke-linecap: round; stroke-linejoin: round; }
-.board .ink.wrong { stroke: var(--cinnabar); }
-.board .answer { fill: var(--accent); opacity: 0.35; }
+.board .ink.wrong { stroke: var(--cinnabar); stroke-width: 18; opacity: 0.3; }
+.board .ink.wrong.focus { opacity: 0.65; }
+.board .answer { fill: var(--accent); opacity: 0.6; }
 .board .hint { fill: var(--accent); opacity: 0.4; }
 .board .accent-fill { fill: var(--accent); }
 .board .ink-fill { fill: var(--ink); }
@@ -414,3 +415,7 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .content.fill > .summary { flex: 1 1 auto; }
 .order-pick { margin: -4px 0 12px; }
 .order-pick .segmented button { font-size: 13px; }
+/* Corrections: one mistake at a time. */
+.mistake-nav { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 2px 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.mistake-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 14px; font-weight: 500; line-height: 1.25; }
+.icon-btn.flip .icon { transform: scaleX(-1); }

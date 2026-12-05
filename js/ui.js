@@ -292,18 +292,16 @@ function WritingBoard(session) {
       base.append(r.el);
       if (playHint) r.play(0.9); else r.el.setAttribute('opacity', 1), r.play(0.01);
     }
+    // Corrections: one stroke at a time is shaded blue with its number and direction (the others
+    // stay as grey outline). The learner's wrong strokes fade so they don't compete.
+    const focus = session.isChecked ? session.focusStroke : null;
     if (session.results) {
-      const missed = [];
-      session.results.slice(0, session.strokeCount).forEach((r, i) => {
-        if (r === 'correct') return;
-        base.append(glyphPath(d.paths[i], 'answer'));
-        missed.push(i);
-      });
-      corrections = missed.length ? strokeGuides(d.medians, missed) : null;
+      if (focus !== null) base.append(glyphPath(d.paths[focus], 'answer focus'));
+      if (focus !== null) corrections = strokeGuides(d.medians, [focus], focus);
     }
     session.userStrokes.forEach((st, i) => {
       const wrong = session.results && i < session.results.length && session.results[i] !== 'correct';
-      base.append(s('path', { d: polyD(st), class: wrong ? 'ink wrong' : 'ink' }));
+      base.append(s('path', { d: polyD(st), class: wrong ? (i === focus ? 'ink wrong focus' : 'ink wrong') : 'ink' }));
     });
     if (corrections) base.append(corrections);
     // Trace (a new character): number every stroke still to draw and show its direction.
