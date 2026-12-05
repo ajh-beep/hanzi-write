@@ -391,8 +391,6 @@ p.note { padding: 10px 12px; border-radius: 12px; }
   #app { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
 .note.card { flex-direction: row; }
-.result.pass { padding: 18px 14px; animation: pop 0.25s ease-out; }
-@keyframes pop { from { transform: scale(0.96); opacity: 0.4; } to { transform: none; opacity: 1; } }
 /* Stroke guides: number at the starting end, arrow showing the direction. */
 .board .sg { opacity: 0.5; }
 .board .sg.on { opacity: 1; }
