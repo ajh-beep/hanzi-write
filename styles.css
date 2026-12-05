@@ -259,8 +259,7 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 .board .guide { stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 16 14; }
 .board .outline { fill: var(--outline); }
 .board .ink { fill: none; stroke: var(--ink); stroke-width: 30; stroke-linecap: round; stroke-linejoin: round; }
-.board .ink.wrong { stroke: var(--cinnabar); stroke-width: 18; opacity: 0.3; }
-.board .ink.wrong.focus { opacity: 0.65; }
+.board .ink.wrong { stroke: var(--cinnabar); stroke-width: 16; opacity: 0.55; }
 .board .answer { fill: var(--accent); opacity: 0.6; }
 .board .hint { fill: var(--accent); opacity: 0.4; }
 .board .accent-fill { fill: var(--accent); }

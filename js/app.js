@@ -365,7 +365,8 @@ class ReviewSession {
     const item = this.item;
     const hz = item && HanziData.hanzi(item.c);
     const data = hz && HanziData.strokeData(item.c);
-    this.session = data ? new WritingSession(hz, data, item.mode, Settings.leniency) : null;
+    // Retry walks through the strokes (Trace, every stroke numbered) rather than another free attempt.
+    this.session = data ? new WritingSession(hz, data, retry ? 'trace' : item.mode, Settings.leniency) : null;
     this.isRetry = retry;
   }
 
@@ -389,9 +390,9 @@ class ReviewSession {
     if (!s && HanziData.strokesLoaded) this.make();
     return h('div', { class: 'stack tight' },
       h('progress', { value: this.index, max: this.queue.length }),
-      h('div', { class: 'meta-row' }, h('span', null, item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points'),
+      h('div', { class: 'meta-row' }, h('span', null, this.isRetry ? 'Learn the strokes: trace it' : item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points'),
         h('span', { class: 'num' }, `${this.index + 1} / ${this.queue.length}`)),
-      characterPrompt(hz, item.mode !== 'recall' || s?.isChecked),
+      characterPrompt(hz, item.mode !== 'recall' || this.isRetry || s?.isChecked),
       this.session ? writingArea(this.session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
         onChecked: () => { this.finishCurrent(); this.refresh(); },

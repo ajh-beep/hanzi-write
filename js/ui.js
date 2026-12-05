@@ -300,8 +300,9 @@ function WritingBoard(session) {
       if (focus !== null) corrections = strokeGuides(d.medians, [focus], focus);
     }
     session.userStrokes.forEach((st, i) => {
-      const wrong = session.results && i < session.results.length && session.results[i] !== 'correct';
-      base.append(s('path', { d: polyD(st), class: wrong ? (i === focus ? 'ink wrong focus' : 'ink wrong') : 'ink' }));
+      // A character with any mistake is drawn entirely in thin red over the grey reference.
+      const wrong = session.isChecked && !session.allCorrect;
+      base.append(s('path', { d: polyD(st), class: wrong ? 'ink wrong' : 'ink' }));
     });
     if (corrections) base.append(corrections);
     // Trace (a new character): number every stroke still to draw and show its direction.
