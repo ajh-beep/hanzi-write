@@ -414,3 +414,6 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .content.fill > .summary { flex: 1 1 auto; }
 .order-pick { margin: -4px 0 12px; }
 .order-pick .segmented button { font-size: 13px; }
+/* Characters learned together share a tint in the grid. */
+.cell.grp-a { background: var(--accent-soft); border-color: transparent; }
+.cell.grp-b { background: var(--jade-soft); border-color: transparent; }

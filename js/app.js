@@ -151,7 +151,7 @@ class CharactersScreen {
         const learned = chars.filter(c => Progress.status(c.c) !== 'new').length;
         return h('section', { class: 'level-block' },
           h('div', { class: 'level-head' }, h('h2', null, `HSK ${l}`), h('span', { class: 'num' }, `${learned} / ${chars.length}`)),
-          h('div', { class: 'char-grid' }, chars.map(c => this.cell(c))));
+          h('div', { class: 'char-grid' }, this.groupTints(chars).map(([c, tint]) => this.cell(c, tint))));
       }));
       return;
     }
@@ -161,8 +161,20 @@ class CharactersScreen {
       : h('p', { class: 'empty' }, `No characters match “${this.query}”.`));
   }
 
-  cell(c) {
-    return h('button', { class: 'cell', onclick: () => App.push(new CharacterDetail(c)), 'aria-label': `${c.c}, ${c.p}, ${shortDefinition(c)}` },
+  /// In "most common" order, characters learned together (一–十, 爸妈, 朋友) share a soft tint;
+  /// neighbouring groups alternate between two tints so they stay distinct.
+  groupTints(chars) {
+    if (Settings.charOrder === 'strokes') return chars.map(c => [c, '']);
+    let alt = 0, last = null;
+    return chars.map(c => {
+      if (c.g === undefined) { last = null; return [c, '']; }
+      if (c.g !== last) { alt = 1 - alt; last = c.g; }
+      return [c, alt ? ' grp-a' : ' grp-b'];
+    });
+  }
+
+  cell(c, tint = '') {
+    return h('button', { class: `cell${tint}`, onclick: () => App.push(new CharacterDetail(c)), 'aria-label': `${c.c}, ${c.p}, ${shortDefinition(c)}` },
       h('span', { class: 'cell-char han' }, c.c), h('span', { class: 'cell-py' }, primaryPinyin(c)),
       statusDot(Progress.status(c.c), Progress.isDue(c.c)));
   }
