@@ -135,7 +135,9 @@ class CharactersScreen {
       oninput: e => { this.query = e.target.value; this.fillResults(results); },
     });
     this.fillResults(results);
-    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), results);
+    const order = segmented([['common', 'Most common first'], ['strokes', 'Fewest strokes first']], Settings.charOrder,
+      v => { Settings.charOrder = v; saveSettings(); this.refresh(); }, 'Order');
+    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), h('div', { class: 'order-pick' }, order), results);
   }
 
   fillResults(box) {
@@ -143,7 +145,9 @@ class CharactersScreen {
     if (!this.query.trim()) {
       const levels = level ? [level] : HanziData.levels;
       setKids(box, ...levels.map(l => {
-        const chars = HanziData.byLevel[l] ?? [];
+        // Most common first (the data's order), or simplest first.
+        let chars = HanziData.byLevel[l] ?? [];
+        if (Settings.charOrder === 'strokes') chars = chars.slice().sort((a, b) => (a.n - b.n) || ((a.f ?? 0) - (b.f ?? 0)));
         const learned = chars.filter(c => Progress.status(c.c) !== 'new').length;
         return h('section', { class: 'level-block' },
           h('div', { class: 'level-head' }, h('h2', null, `HSK ${l}`), h('span', { class: 'num' }, `${learned} / ${chars.length}`)),

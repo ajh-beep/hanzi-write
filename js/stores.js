@@ -16,7 +16,7 @@ const Storage = {
 // ---- Settings ----
 const SETTINGS_DEFAULTS = {
   leniency: 1.0, showGrid: true, haptics: true, sessionSize: 20, newPerSession: 5, newMaxLevel: 1,
-  animationSpeed: 1.0, sentencesPerSession: 10, sentenceTaskMix: '',
+  animationSpeed: 1.0, sentencesPerSession: 10, sentenceTaskMix: '', charOrder: 'common',
 };
 const Settings = Object.assign({}, SETTINGS_DEFAULTS, Storage.get('settings', {}));
 function saveSettings() { Storage.set('settings', Settings); }
@@ -64,7 +64,7 @@ const HanziData = {
     const q = fold(q0).replaceAll('v', 'u');
     const matches = pool.filter(([i]) => this.searchKeys[i].includes(q)).map(([, h]) => h);
     const exact = h => h.p.split(',').some(p => fold(p).trim() === q);
-    return matches.sort((a, b) => (exact(b) - exact(a)) || (a.id - b.id));
+    return matches.sort((a, b) => (exact(b) - exact(a)) || ((a.f ?? a.id) - (b.f ?? b.id)));
   },
 };
 function fold(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }

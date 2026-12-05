@@ -122,8 +122,13 @@ function alongPolyline(pts, dist) {
 /// Numbered badges at each stroke's starting end, with an arrow showing which way it's drawn.
 /// `indices` are the strokes to mark; `current` (if any) is highlighted and the rest are muted.
 /// Arrows are drawn under all badges, and badges keep clear of each other and of arrowheads.
+/// Each stroke's own hue, so a number, its arrow and its stroke share a colour. Neighbouring
+/// strokes get far-apart hues (golden-angle steps).
+const strokeHue = i => Math.round((215 + i * 137.508) % 360);
+
 function strokeGuides(medians, indices, current = null) {
-  const R = 32;
+  // Smaller badges when there are many to fit.
+  const R = indices.length > 12 ? 26 : indices.length > 7 ? 29 : 32;
   const arrows = s('g'), badges = s('g');
   const marks = [];
   for (const i of indices) {
@@ -141,7 +146,7 @@ function strokeGuides(medians, indices, current = null) {
       const u = t.dir, p = [-u[1], u[0]];
       const head = [t.pt, [t.pt[0] - u[0] * 40 + p[0] * 22, t.pt[1] - u[1] * 40 + p[1] * 22],
         [t.pt[0] - u[0] * 40 - p[0] * 22, t.pt[1] - u[1] * 40 - p[1] * 22]];
-      arrows.append(s('g', { class: `sg${on ? ' on' : ''}` },
+      arrows.append(s('g', { class: `sg${on ? ' on' : ''}`, style: `--sh:${strokeHue(i)}` },
         s('path', { d: polyD(pts.slice(0, back.index).concat([back.pt])), class: 'arrow' }),
         s('path', { d: `M${head.map(q => q.map(v => v.toFixed(1)).join(' ')).join(' L')} Z`, class: 'head' })));
       tip = [t.pt[0] - u[0] * 16, t.pt[1] - u[1] * 16];
@@ -154,7 +159,8 @@ function strokeGuides(medians, indices, current = null) {
   const order = marks.slice().sort((a, b) => (b.on - a.on) || (a.i - b.i));
   const badgeEls = [];
   for (const k of order) {
-    let pos = [k.start[0] - k.dir[0] * (R + 12), k.start[1] - k.dir[1] * (R + 12)];
+    const ideal = [k.start[0] - k.dir[0] * (R + 12), k.start[1] - k.dir[1] * (R + 12)];
+    let pos = ideal.slice();
     for (let n = 0; n < 8; n++) {
       const near = placed.map(q => [q, R * 2 + 4]).concat(tips.map(q => [q, R + 22]))
         .find(([q, min]) => StrokeMatcher.dist(q, pos) < min);
@@ -168,9 +174,12 @@ function strokeGuides(medians, indices, current = null) {
     }
     pos = pos.map(v => Math.min(1024 - R - 4, Math.max(R + 4, v)));
     placed.push(pos);
-    badgeEls.push([k, s('g', { class: `sg${k.on ? ' on' : ''}` },
+    // A badge pushed away from its stroke gets a thin line back to where the stroke starts.
+    const moved = StrokeMatcher.dist(pos, ideal) > 12;
+    badgeEls.push([k, s('g', { class: `sg${k.on ? ' on' : ''}`, style: `--sh:${strokeHue(k.i)}` },
+      moved ? s('line', { x1: k.start[0].toFixed(1), y1: k.start[1].toFixed(1), x2: pos[0].toFixed(1), y2: pos[1].toFixed(1), class: 'leader' }) : null,
       s('circle', { cx: pos[0].toFixed(1), cy: pos[1].toFixed(1), r: R, class: 'badge' }),
-      s('text', { x: pos[0].toFixed(1), y: pos[1].toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central' }, String(k.i + 1)))]);
+      s('text', { x: pos[0].toFixed(1), y: pos[1].toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': R + 4 }, String(k.i + 1)))]);
   }
   // Paint muted badges first so the highlighted one sits on top.
   badgeEls.sort((a, b) => a[0].on - b[0].on).forEach(([, el]) => badges.append(el));
@@ -276,7 +285,13 @@ function WritingBoard(session) {
     base.replaceChildren();
     let corrections = null;
     const d = session.data;
-    if (session.mode === 'trace' || session.isChecked) d.paths.forEach(p => base.append(glyphPath(p, 'outline', session.isChecked ? 0.7 : null)));
+    if (session.mode === 'trace' && !session.isChecked) {
+      d.paths.forEach((p, i) => {
+        const el = glyphPath(p, i >= session.nextStroke ? 'outline tint' : 'outline');
+        if (i >= session.nextStroke) el.setAttribute('style', `--sh:${strokeHue(i)}`);
+        base.append(el);
+      });
+    } else if (session.isChecked) d.paths.forEach(p => base.append(glyphPath(p, 'outline', 0.7)));
     if (session.hintStroke !== null && !session.isChecked) {
       const r = revealStroke(d.paths[session.hintStroke], d.medians[session.hintStroke], 'hint');
       base.append(r.el);
@@ -328,7 +343,12 @@ function StrokeOrderView(data, { controls = true } = {}) {
   const nextBtn = h('button', { class: 'icon-btn', 'aria-label': 'Next stroke', onclick: () => step(1) }, Icons.next());
 
   const draw = () => {
-    setKids(drawn, ...data.paths.slice(0, shown).map((p, i) => glyphPath(p, !autoPlay && i === shown - 1 ? 'accent-fill' : 'ink-fill')));
+    const chart = autoPlay && shown === count;
+    setKids(drawn, ...data.paths.slice(0, shown).map((p, i) => {
+      const el = glyphPath(p, chart ? 'chart-fill' : !autoPlay && i === shown - 1 ? 'accent-fill' : 'ink-fill');
+      if (chart) el.setAttribute('style', `--sh:${strokeHue(i)}`);
+      return el;
+    }));
     markers.replaceChildren();
     // Stepping: the next stroke's number and direction. Finished playing: every stroke numbered.
     if (!autoPlay && shown < count) markers.append(strokeGuides(data.medians, [shown], shown));
