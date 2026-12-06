@@ -328,7 +328,7 @@ const StrokeMatcher = {
     const userLength = this.length(user), medianLength = this.length(median);
     let ok = average <= 165 * leniency && maximum <= 300 * leniency && d[0] <= 230 * leniency && d[n - 1] <= 230 * leniency;
     if (ok) {
-      const minL = medianLength * (0.5 / leniency) - 60, maxL = medianLength * (2.4 * leniency) + 160;
+      const minL = medianLength * (0.42 / leniency) - 70, maxL = medianLength * (2.8 * leniency) + 180;
       ok = userLength >= minL && userLength <= maxL;
     }
     if (ok && medianLength > 80 && userLength > 30) {
@@ -396,10 +396,10 @@ class WritingSession {
     if (this.isChecked || this.nextStroke >= this.strokeCount) return false;
     this.hintsUsed += 1; this.hintStroke = this.nextStroke; return true;
   }
-  check() {
-    if (this.isChecked || !this.userStrokes.length) return;
+  /// Judges each drawn stroke against the reference in order.
+  judgeAll(strokes) {
     const medians = this.data.medians;
-    const out = this.userStrokes.map((stroke, i) => {
+    const out = strokes.map((stroke, i) => {
       if (i >= this.strokeCount) return 'extra';
       const j = StrokeMatcher.judge(stroke, medians, i, this.leniency);
       if (j === 'correct') return 'correct';
@@ -407,7 +407,37 @@ class WritingSession {
       const earlier = StrokeMatcher.bestMatch(stroke, medians, 0, i, this.leniency);
       return earlier !== null ? { order: earlier } : 'wrong';
     });
-    for (let i = this.userStrokes.length; i < this.strokeCount; i++) out.push('missing');
+    for (let i = strokes.length; i < this.strokeCount; i++) out.push('missing');
+    return out;
+  }
+
+  /// The drawing scaled and moved so its overall box matches the reference strokes it attempts.
+  /// Writing the whole character a bit smaller, larger or off-centre then isn't held against you;
+  /// the scale change is capped so a scribble can't be stretched into a match.
+  normalised() {
+    const n = Math.min(this.userStrokes.length, this.strokeCount);
+    if (n < 2) return null;
+    const box = pts => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.max(x1 - x0, y1 - y0, 1) };
+    };
+    const user = box(this.userStrokes.slice(0, n).flat());
+    const ref = box(this.data.medians.slice(0, n).flat());
+    const k = Math.min(1.6, Math.max(0.65, ref.size / user.size));
+    return this.userStrokes.map(st => st.map(([x, y]) => [ref.cx + (x - user.cx) * k, ref.cy + (y - user.cy) * k]));
+  }
+
+  check() {
+    if (this.isChecked || !this.userStrokes.length) return;
+    // Judge the drawing as drawn and as resized to the reference; keep whichever reads better.
+    let out = this.judgeAll(this.userStrokes);
+    const scaled = this.normalised();
+    if (scaled) {
+      const alt = this.judgeAll(scaled);
+      const good = r => r.filter(x => x === 'correct').length;
+      if (good(alt) > good(out)) out = alt;
+    }
     this.hintStroke = null;
     this.results = out;
   }

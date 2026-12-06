@@ -205,17 +205,15 @@ function relativeTime(ts) {
 }
 
 /// What the learner is asked to write: reading, meaning and a word using it.
+/// What the learner is asked to write: the reading and meaning (and the character once it's shown).
 function characterPrompt(hz, showCharacter) {
-  const ex = hz.w[0];
   return h('div', { class: 'prompt' },
     showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
     h('div', { class: 'grow' },
-      h('div', { class: 'pinyin big' }, hz.p),
-      h('div', { class: 'clamp2' }, shortDefinition(hz) || '—'),
-      ex ? h('div', { class: 'muted small clamp1' }, h('span', { class: 'han' }, showCharacter ? ex.w : ex.w.replaceAll(hz.c, '□')), `  ${ex.p} · ${ex.m}`) : null));
+      h('div', { class: 'prompt-py' }, hz.p),
+      h('div', { class: 'prompt-meaning clamp2' }, shortDefinition(hz) || '—')));
 }
 
-/// Board plus hint/undo/clear and Next, then the result once checked.
 /// Board plus hint/undo/clear and Next. Next checks the character; `result` then shows how it went.
 function writingArea(session, { onChecked, result, onWatch }) {
   const board = WritingBoard(session);
@@ -230,7 +228,6 @@ function writingArea(session, { onChecked, result, onWatch }) {
   const fill = () => {
     if (session.isChecked) { setKids(below, result(session)); return; }
     setKids(below, 
-      h('p', { class: 'status num' }, `${session.userStrokes.length} of ${session.strokeCount} strokes drawn`),
       h('div', { class: 'controls' },
         h('button', { class: 'ctl', disabled: session.nextStroke >= session.strokeCount, onclick: () => { if (session.requestHint()) { board.update(true); fill(); } } }, Icons.hint(), 'Hint'),
         h('button', { class: 'ctl', disabled: !session.userStrokes.length, onclick: () => { session.undo(); board.update(); fill(); } }, Icons.undo(), 'Undo'),
