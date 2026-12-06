@@ -208,10 +208,10 @@ function relativeTime(ts) {
 /// What the learner is asked to write: the reading and meaning (and the character once it's shown).
 function characterPrompt(hz, showCharacter) {
   return h('div', { class: 'prompt' },
-    showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
-    h('div', { class: 'grow' },
-      h('div', { class: 'prompt-py' }, hz.p),
-      h('div', { class: 'prompt-meaning clamp2' }, shortDefinition(hz) || '—')));
+    h('div', { class: 'prompt-line' },
+      showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
+      h('span', { class: 'prompt-py' }, hz.p)),
+    h('div', { class: 'prompt-meaning clamp2' }, shortDefinition(hz) || '—'));
 }
 
 /// Board plus hint/undo/clear and Next. Next checks the character; `result` then shows how it went.

@@ -318,7 +318,12 @@ const StrokeMatcher = {
     result[count - 1] = last;
     return result;
   },
+  /// Overall tolerance on top of the Strict / Normal / Lenient setting. Tuned with
+  /// tools/test_web_strictness.sh: readable writing in the right order should pass.
+  base: 1.5,
+  orderRatio: 0.5,
   evaluate(user, median, leniency) {
+    leniency *= this.base;
     const n = this.sampleCount;
     const u = this.resample(user, n), m = this.resample(median, n);
     if (u.length !== n || m.length !== n) return { average: Infinity, ok: false };
@@ -353,7 +358,7 @@ const StrokeMatcher = {
     const expected = this.evaluate(user, medians[current], leniency);
     if (expected.ok) {
       const other = this.bestMatch(user, medians, current + 1, medians.length, leniency);
-      if (other !== null && this.evaluate(user, medians[other], leniency).average < expected.average * 0.6) return { order: other };
+      if (other !== null && this.evaluate(user, medians[other], leniency).average < expected.average * this.orderRatio) return { order: other };
       return 'correct';
     }
     const other = this.bestMatch(user, medians, current + 1, medians.length, leniency);
