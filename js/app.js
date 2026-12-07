@@ -299,13 +299,13 @@ class PracticeHome {
     const learned = HanziData.all.filter(c => Progress.status(c.c) !== 'new').length;
     const newCount = Math.min(Settings.newPerSession, newPool.length);
     const reviewN = Math.min(due.length, Settings.sessionSize);
-    const label = !due.length && !newCount ? 'Nothing to review'
-      : !due.length ? `Learn ${newCount} new` : !newCount ? `Review ${reviewN}` : `Review ${reviewN} + learn ${newCount} new`;
     const ready = HanziData.strokesLoaded;
     return h('div', { class: 'stack' },
       tiles([[due.length, 'Due', 'accent'], [newPool.length, 'New left', 'amber'], [learned, 'Learned', 'jade']]),
-      primaryButton(ready ? label : 'Loading strokes…', () => this.startReview(due, newPool), !ready || (!due.length && (!newPool.length || !Settings.newPerSession))),
-      h('p', { class: 'footnote' }, 'New characters are traced first, then written from memory. Recall results schedule the next review.'),
+      h('div', { class: 'actions' },
+        primaryButton(!ready ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => this.startReview(due), !ready || !reviewN),
+        primaryButton(!ready ? 'Loading…' : newCount ? `Learn ${newCount} new` : 'No new to learn', () => this.startLearn(newPool), !ready || !newCount)),
+      h('p', { class: 'footnote' }, 'Review writes due characters from memory. Learn traces each new character, then has you write it from memory. Results schedule the next review.'),
       section('New characters', h('div', { class: 'card list' },
         stepper(Settings.newPerSession, 0, 20, 1, `${Settings.newPerSession} per session`, v => { Settings.newPerSession = v; saveSettings(); this.refresh(); }),
         selectRow('Introduce from', HanziData.levels.map(l => [l, l === 1 ? 'HSK 1' : `HSK 1–${l}`]), Settings.newMaxLevel,
@@ -320,12 +320,17 @@ class PracticeHome {
       })), h('p', { class: 'footnote' }, "Ten random characters from the level. Ones you haven't met yet are guided; the rest are from memory.")));
   }
 
-  startReview(due, newPool) {
+  startReview(due) {
     const items = due.slice(0, Settings.sessionSize).map(c => ({ c, mode: 'recall', graded: true }));
+    if (items.length) App.present(new ReviewSession('Review', items));
+  }
+
+  startLearn(newPool) {
+    const items = [];
     for (const hz of newPool.slice(0, Settings.newPerSession)) {
       items.push({ c: hz.c, mode: 'trace', graded: false }, { c: hz.c, mode: 'recall', graded: true });
     }
-    if (items.length) App.present(new ReviewSession('Review', items));
+    if (items.length) App.present(new ReviewSession('Learn', items));
   }
 
   startDrill(level) {
