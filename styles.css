@@ -475,7 +475,10 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 }
 .face.front { transform: rotateY(0deg); }  /* Safari needs a transform on both faces to hide the back one */
 .face.back { transform: rotateY(180deg); }
-.flash-meaning { font-size: 36px; font-weight: 700; line-height: 1.2; max-width: 14ch; text-wrap: balance; }
+.flash-meaning { font-size: 44px; font-weight: 700; line-height: 1.12; max-width: 92%; text-wrap: balance; }  /* size set to fit in words.js */
+.flash-py .word-py { font-size: 30px; }
+.flash-py .speak { width: 52px; height: 52px; border-radius: 26px; }
+.flash-py .speak .icon { width: 24px; height: 24px; }
 /* Pinyin and the play button sit in the bottom quarter of the card, below the centred meaning. */
 .flash-py { position: absolute; left: 0; right: 0; bottom: 0; height: 25%; justify-content: center; }
 .flash-word { font-size: 88px; line-height: 1.1; font-weight: 700; }

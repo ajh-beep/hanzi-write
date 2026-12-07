@@ -314,6 +314,18 @@ function meetStep(item, onNext) {
     card.querySelector('.back').setAttribute('aria-hidden', String(!flipped));
     next.textContent = 'Got it';
   }
+  // The meaning starts as big as the hanzi on the front and shrinks only until it fits: no word is
+  // split, and it stays clear of the pinyin in the bottom quarter.
+  const fit = () => {
+    const el = card.querySelector('.flash-meaning'), face = card.querySelector('.back');
+    if (!el.isConnected || !face.clientHeight) return;
+    const room = face.clientHeight / 2 - 10;
+    let size = 72;
+    el.style.fontSize = `${size}px`;
+    while (size > 26 && (el.scrollWidth > el.clientWidth + 1 || el.offsetHeight > room)) el.style.fontSize = `${size -= 2}px`;
+  };
+  requestAnimationFrame(fit);
+  document.fonts?.ready.then(fit);
   // The example sits at the bottom, just above the button.
   return h('div', { class: 'word-step' },
     card,
