@@ -93,7 +93,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .tabbar {
-  display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--surface);
+  display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); background: var(--surface);
   padding-bottom: var(--sab-flow);
 }
 .tabbar button {
@@ -285,6 +285,7 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 .result.again .result-title { color: var(--amber); }
 .summary { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 36px 0; text-align: center; }
 .summary h2 { font-size: 22px; }
+.summary .tiles { width: 100%; }
 .big-mark { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: currentColor; }
 .big-mark .icon { width: 34px; height: 34px; color: var(--surface); stroke-width: 3; }
 .grade-perfect { color: var(--jade); }
@@ -423,3 +424,41 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .prompt-char { font-size: 40px; line-height: 1; }
 .prompt-py { font-size: 34px; font-weight: 700; color: var(--accent); line-height: 1.15; }
 .prompt-meaning { font-size: 21px; line-height: 1.3; max-width: 32ch; }
+
+/* Words */
+.word-step { display: flex; flex-direction: column; gap: 18px; }
+.fill .word-step { flex: 1 1 auto; min-height: 0; }
+.step-end { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.word-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 0 4px; text-align: center; }
+.word-big { font-size: 68px; line-height: 1.1; font-weight: 700; }
+.word-meaning { font-size: 28px; font-weight: 700; line-height: 1.25; max-width: 24ch; }
+.word-py-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.word-py { font-size: 21px; font-weight: 600; color: var(--accent); }
+.speak { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); display: grid; place-items: center; }
+.speak .icon { width: 20px; height: 20px; }
+.example { gap: 2px; }
+.example-zh { font-size: 22px; }
+.hl { color: var(--accent); }
+.choice .py { font-size: 14px; font-weight: 600; color: var(--accent); }
+.word-ask { font-size: 30px; font-weight: 700; line-height: 1.25; text-align: center; padding: 24px 0 4px; }
+.word-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.word-choice {
+  min-height: 100px; padding: 8px; border-radius: 14px; border: 1.2px solid var(--line); background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.word-choice .han { font-size: 34px; line-height: 1.15; font-weight: 700; }
+.word-choice .sub { font-size: 13px; font-weight: 600; text-align: center; }
+.word-choice.right { background: var(--jade-soft); border-color: var(--jade); }
+.word-choice.right .sub { color: var(--jade); }
+.word-choice.wrong { background: var(--cinnabar-soft); border-color: var(--cinnabar); }
+.word-choice.wrong .sub { color: var(--cinnabar); }
+.word-choice.faded { color: var(--muted); }
+.word-prompt-meaning { font-size: 30px; font-weight: 700; line-height: 1.2; max-width: 22ch; }
+.word-prompt-py { font-size: 19px; font-weight: 600; color: var(--accent); }
+.gap-sentence { font-size: 30px; text-align: center; line-height: 1.6; padding: 4px 0; }
+.gap { display: inline-block; min-width: 2.4em; padding: 0 6px; margin: 0 2px; border-bottom: 3px solid var(--accent); border-radius: 8px 8px 0 0; background: var(--sunk); text-align: center; }
+.gap.right { color: var(--jade); background: var(--jade-soft); border-color: var(--jade); }
+.gap.wrong { color: var(--cinnabar); background: var(--cinnabar-soft); border-color: var(--cinnabar); }
+.word-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.word-tile { height: 60px; padding: 0 14px; font-size: 26px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.result-chars.words span { width: auto; padding: 0 10px; font-size: 22px; }

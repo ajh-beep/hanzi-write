@@ -17,7 +17,7 @@ const App = {
 
   init(root) {
     this.stacks = {
-      chars: [new CharactersScreen()], practice: [new PracticeHome()],
+      chars: [new CharactersScreen()], words: [new WordsHome()], practice: [new PracticeHome()],
       sentences: [new SentencesHome()], grammar: [new GrammarHome()],
     };
     this.main = h('div', { class: 'main' });
@@ -32,7 +32,7 @@ const App = {
   get top() { return this.stack[this.stack.length - 1]; },
 
   renderTabs() {
-    const tabs = [['chars', '字', 'Characters'], ['practice', '写', 'Practice'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
+    const tabs = [['chars', '字', 'Characters'], ['words', '词', 'Words'], ['practice', '写', 'Practice'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
     setKids(this.tabbar, ...tabs.map(([id, glyph, label]) => h('button', {
       class: id === this.tab ? 'on' : '', 'aria-current': id === this.tab ? 'page' : null,
       onclick: () => this.selectTab(id),
@@ -785,7 +785,7 @@ class SettingsScreen {
           h('p', { class: 'strong' }, 'Reset all progress?'),
           h('p', { class: 'muted small' }, 'Review history for every character and grammar point, and the list of sentences you’ve seen, will be deleted from this browser. This can’t be undone.'),
           h('div', { class: 'actions' }, button('Cancel', () => { this.confirming = false; this.refresh(); }),
-            button('Reset', () => { Progress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
+            button('Reset', () => { Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
         : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress')),
         h('p', { class: 'footnote' }, `${Object.keys(Progress.items).length} characters practised and ${Sentences.seenCount} sentences seen.`)),
       section('About', h('div', { class: 'card' },
@@ -808,7 +808,7 @@ class SettingsScreen {
   }
 
   copyBackup() {
-    const code = JSON.stringify({ v: 1, progress: Progress.items, grammar: Grammar.items, seen: Sentences.saved, settings: Settings });
+    const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, settings: Settings });
     const show = () => { this.shownCode = code; this.restoring = false; this.refresh(); document.getElementById('backup-code')?.select(); };
     try { navigator.clipboard.writeText(code).then(() => toast('Backup code copied'), show); } catch { show(); }
   }
@@ -818,6 +818,7 @@ class SettingsScreen {
       const d = JSON.parse(text.trim());
       if (!d || d.v !== 1) throw new Error('bad');
       Progress.items = d.progress ?? {}; Storage.set('progress', Progress.items);
+      WordProgress.items = d.words ?? {}; Storage.set('words', WordProgress.items);
       Grammar.items = d.grammar ?? {}; Storage.set('grammar', Grammar.items);
       Sentences.saved = d.seen ?? { count: 0, keys: [] }; Sentences._keys = null; Storage.set('seen', Sentences.saved);
       Object.assign(Settings, d.settings ?? {}); saveSettings();
@@ -834,7 +835,7 @@ async function boot() {
   const root = document.getElementById('app');
   setKids(root, h('div', { class: 'splash' }, h('span', { class: 'han splash-mark' }, '写'), loading('Loading characters…')));
   try {
-    await Promise.all([HanziData.load(''), Grammar.load('')]);
+    await Promise.all([HanziData.load(''), Grammar.load(''), WordData.load('').catch(() => null)]);
   } catch (e) {
     setKids(root, h('div', { class: 'splash' }, h('p', null, 'The character list could not be loaded. Check your connection and reload the page.')));
     return;

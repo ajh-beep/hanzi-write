@@ -17,6 +17,7 @@ const Storage = {
 const SETTINGS_DEFAULTS = {
   leniency: 1.0, showGrid: true, haptics: true, sessionSize: 20, newPerSession: 5, newMaxLevel: 1,
   animationSpeed: 1.0, sentencesPerSession: 10, sentenceTaskMix: '', charOrder: 'common',
+  wordsPerSession: 5, wordMaxLevel: 6,
 };
 const Settings = Object.assign({}, SETTINGS_DEFAULTS, Storage.get('settings', {}));
 function saveSettings() { Storage.set('settings', Settings); }
@@ -75,6 +76,7 @@ const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 // ---- Character progress (Leitner boxes 0–7) ----
 const Progress = {
+  key: 'progress',
   items: Storage.get('progress', {}),
   intervals: { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30, 6: 60, 7: 120 },
   get(c) { return this.items[c]; },
@@ -104,9 +106,9 @@ const Progress = {
       p.box = 1; p.due = now;
     }
     this.items[c] = p;
-    Storage.set('progress', this.items);
+    Storage.set(this.key, this.items);
   },
-  resetAll() { this.items = {}; Storage.set('progress', this.items); },
+  resetAll() { this.items = {}; Storage.set(this.key, this.items); },
 };
 
 function gradeFor(mistakes, hints, strokes) {
