@@ -162,7 +162,7 @@ class CharactersScreen {
   }
 
   cell(c) {
-    return h('button', { class: 'cell', onclick: () => App.push(new CharacterDetail(c)), 'aria-label': `${c.c}, ${c.p}, ${shortDefinition(c)}` },
+    return h('button', { class: 'cell', onclick: () => App.push(new CharacterDetail(c)), 'aria-label': `${c.c}, ${c.p}, ${cap(shortDefinition(c))}` },
       h('span', { class: 'cell-char han' }, c.c), h('span', { class: 'cell-py' }, primaryPinyin(c)),
       statusDot(Progress.status(c.c), Progress.isDue(c.c)));
   }
@@ -178,7 +178,7 @@ class CharacterDetail {
     const chips = [`HSK ${hz.l}`, `${hz.n} strokes`, hz.r ? `Radical ${hz.r}` : null, STATUS_TITLES[Progress.status(hz.c)]].filter(Boolean);
     return h('div', { class: 'stack' },
       h('div', { class: 'order-wrap' }, data ? StrokeOrderView(data) : loading(HanziData.strokesLoaded ? 'No stroke data for this character' : 'Loading strokes…')),
-      h('div', null, h('p', { class: 'pinyin big' }, hz.p), h('p', null, hz.d || 'No definition')),
+      h('div', null, h('p', { class: 'pinyin big' }, hz.p), h('p', null, cap(hz.d) || 'No definition')),
       h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
       section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
         h('button', { class: `mode-btn ${id}`, disabled: !data, onclick: () => App.push(new PracticeScreen(hz, id)) },
@@ -189,7 +189,7 @@ class CharacterDetail {
       hz.e ? section('Origin', h('div', { class: 'card' }, h('p', null, hz.e))) : null,
       hz.w.length ? section('HSK words', h('div', { class: 'card words' }, hz.w.map(w => h('div', { class: 'word-row' },
         h('span', { class: 'han word' }, w.w),
-        h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, w.m)),
+        h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, cap(w.m))),
         h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`))))) : null);
   }
 }
@@ -211,7 +211,7 @@ function characterPrompt(hz, showCharacter) {
     h('div', { class: 'prompt-line' },
       showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
       h('span', { class: 'prompt-py' }, hz.p)),
-    h('div', { class: 'prompt-meaning clamp2' }, shortDefinition(hz) || '—'));
+    h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—'));
 }
 
 /// Board plus hint/undo/clear and Next. Next checks the character; `result` then shows how it went.
@@ -254,7 +254,7 @@ class StrokeOrderSheet {
   content() {
     const data = HanziData.strokeData(this.hz.c);
     return h('div', { class: 'stack center' }, h('div', { class: 'order-wrap' }, StrokeOrderView(data)),
-      h('p', { class: 'muted' }, `${this.hz.p} · ${shortDefinition(this.hz)}`));
+      h('p', { class: 'muted' }, `${this.hz.p} · ${cap(shortDefinition(this.hz))}`));
   }
 }
 
@@ -446,7 +446,7 @@ class SentencesHome {
         if (!hz) return null;
         return h('button', { class: 'row suggest', onclick: () => App.push(new CharacterDetail(hz)) },
           h('span', { class: 'han suggest-char' }, hz.c),
-          h('span', { class: 'grow' }, h('span', { class: 'pinyin' }, hz.p), h('span', { class: 'muted small clamp1' }, shortDefinition(hz))),
+          h('span', { class: 'grow' }, h('span', { class: 'pinyin' }, hz.p), h('span', { class: 'muted small clamp1' }, cap(shortDefinition(hz)))),
           h('span', { class: 'plus num' }, `+${item.count} word${item.count === 1 ? '' : 's'}`), Icons.chevron());
       })), h('p', { class: 'footnote' }, 'Each of these is the last character you need for that many sentence words.')) : null);
   }
@@ -657,11 +657,11 @@ class ExplainScreen {
           h('span', { class: 'rlabel' }, ROLE_TITLES[p.role]),
           h('span', { class: 'han wc-zh' }, p.zh),
           h('span', { class: 'pinyin small' }, p.pinyin),
-          h('span', { class: 'muted tiny clamp2' }, p.meaning)))),
+          h('span', { class: 'muted tiny clamp2' }, cap(p.meaning))))),
         h('p', { class: 'muted small strong' }, ex.structure)),
       noted.length ? section('Why each word is there', h('div', { class: 'why' }, noted.map(p => h('div', { class: `why-row role-${p.role}` },
         h('span', { class: 'han why-zh' }, p.zh),
-        h('div', { class: 'grow' }, h('div', { class: 'rlabel strong' }, `${ROLE_TITLES[p.role]} · ${p.meaning}`), h('p', null, p.note)))))) : null,
+        h('div', { class: 'grow' }, h('div', { class: 'rlabel strong' }, `${ROLE_TITLES[p.role]} · ${cap(p.meaning)}`), h('p', null, p.note)))))) : null,
       ex.grammar.length ? section('Grammar in this sentence', ex.grammar.map(g => h('details', { class: 'card grammar-sum' },
         h('summary', null, h('span', { class: 'strong' }, g.title), h('span', { class: 'muted small' }, `HSK ${g.level} · ${g.pattern}`)),
         h('p', null, g.explanation),

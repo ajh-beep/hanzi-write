@@ -70,6 +70,8 @@ const HanziData = {
 function fold(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 const primaryPinyin = h => h.p.split(',')[0].trim();
 const shortDefinition = h => h.d.split(';').slice(0, 2).map(x => x.trim()).join('; ');
+/// Meanings are stored lowercase; capitalise the first letter for display.
+const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 // ---- Character progress (Leitner boxes 0–7) ----
 const Progress = {
