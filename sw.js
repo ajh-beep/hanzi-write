@@ -1,9 +1,9 @@
 // Offline support: keeps the app and its data on the device after the first visit.
 // Bump VERSION whenever app files change so phones pick up the new version.
-const VERSION = 'hanzi-write-v23';
+const VERSION = 'hanzi-write-v26';
 const APP = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'favicon.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/lexicon.js', 'js/generator.js', 'js/patterns.js', 'js/stores.js', 'js/explainer.js', 'js/ui.js', 'js/words.js', 'js/app.js'];
-const DATA = ['data/hanzi_index.json', 'data/words.json', 'data/grammar.json', 'data/hanzi_strokes.json'];
+const DATA = ['data/hanzi_index.json', 'data/words.json', 'data/topics.json', 'data/grammar.json', 'data/hanzi_strokes.json'];
 
 self.addEventListener('install', event => {
   // Fetch fresh copies (not the browser's HTTP cache) so a new version always gets new data.
@@ -36,7 +36,7 @@ self.addEventListener('fetch', event => {
   const dataFile = url.pathname.includes('/data/') || url.pathname.endsWith('.png');
   event.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(req, { ignoreSearch: true });
-    if (dataFile && hit) return hit;
+    if (dataFile && hit && req.cache !== 'reload') return hit;   // a reload asks for a fresh copy
     try {
       const res = await fetch(req);
       if (res.ok) cache.put(req, res.clone());

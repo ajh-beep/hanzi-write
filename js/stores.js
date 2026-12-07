@@ -17,7 +17,7 @@ const Storage = {
 const SETTINGS_DEFAULTS = {
   leniency: 1.0, showGrid: true, haptics: true, sessionSize: 20, newPerSession: 5, newMaxLevel: 1,
   animationSpeed: 1.0, sentencesPerSession: 10, sentenceTaskMix: '', charOrder: 'common',
-  wordsPerSession: 5, wordMaxLevel: 6,
+  wordsPerSession: 6, wordMaxLevel: 6, wordsView: 'hsk',
 };
 const Settings = Object.assign({}, SETTINGS_DEFAULTS, Storage.get('settings', {}));
 function saveSettings() { Storage.set('settings', Settings); }

@@ -1,23 +1,38 @@
-// Words: HSK words of two or more characters. A word unlocks once every character in it is learned,
-// and new words come most common first. Each new word is taught in five short steps.
+// Words: HSK words of two or more characters, studied by HSK level or by topic. New words come
+// most common first, in small lessons built from one set of a topic (Fruit, Drinks…). A lesson
+// teaches any character you haven't learned yet first, and those characters count toward its size.
 'use strict';
 
 const WordData = {
-  all: [], byLevel: {}, byWord: new Map(), loaded: false,
+  all: [], byLevel: {}, byTopic: {}, byWord: new Map(), topics: [], topicById: {}, loaded: false,
   async load(base) {
-    const res = await fetch(base + 'data/words.json');
-    this.all = await res.json();
-    this.byLevel = {};
+    // A copy cached by an older version can be out of date: if a file doesn't look right, fetch
+    // it again past every cache.
+    const get = async (path, ok) => {
+      const first = await fetch(base + path).then(r => r.json()).catch(() => null);
+      return ok(first) ? first : fetch(base + path, { cache: 'reload' }).then(r => r.json());
+    };
+    const [words, topics] = await Promise.all([
+      get('data/words.json', d => Array.isArray(d) && d.length > 0),
+      get('data/topics.json', d => d && Array.isArray(d.topics) && d.words && typeof d.words === 'object'),
+    ]);
+    this.all = words;
+    this.topics = topics.topics;
+    for (const t of this.topics) { this.topicById[t.id] = t; this.byTopic[t.id] = []; }
     this.all.forEach((w, i) => {
       w.rank = i;
       w.chars = Array.from(w.w);
+      w.t = topics.words[w.w] ?? 'id.matter';
+      w.topic = w.t.split('.')[0];
       (this.byLevel[w.l] ??= []).push(w);
+      this.byTopic[w.topic]?.push(w);
       this.byWord.set(w.w, w);
     });
     this.loaded = true;
   },
   word(s) { return this.byWord.get(s); },
   unlocked(w) { return w.chars.every(c => Progress.status(c) !== 'new'); },
+  setName(code) { const [t, s] = code.split('.'); return this.topicById[t]?.sets[s] ?? ''; },
 };
 
 /// Word progress: the same review boxes as characters, saved separately.
@@ -29,7 +44,12 @@ const Words = {
   ready() {
     return WordData.all.filter(w => w.l <= Settings.wordMaxLevel && WordProgress.status(w.w) === 'new' && WordData.unlocked(w));
   },
-  due() { return WordProgress.dueCharacters().map(s => WordData.word(s)).filter(Boolean); },
+  due(list = null) {
+    const due = WordProgress.dueCharacters().map(s => WordData.word(s)).filter(Boolean);
+    if (!list) return due;
+    const inList = new Set(list);
+    return due.filter(w => inList.has(w));
+  },
   learned(list = WordData.all) { return list.filter(w => WordProgress.status(w.w) !== 'new').length; },
 
   /// Wrong answers: words you can read that share a character with this one first (明天 for 今天),
@@ -55,6 +75,7 @@ const Words = {
     const shares = x => x.chars.some(c => word.chars.includes(c));
     const sameLength = x => x.chars.length === word.chars.length;
     const readable = WordData.all.filter(x => WordData.unlocked(x));
+    add(readable.filter(x => x.t === word.t && sameLength(x)).slice(0, 3));
     add(readable.filter(shares).slice(0, 4));
     add(shuffle(readable.filter(sameLength).slice(0, 200)));
     add(WordData.all.filter(shares).slice(0, 4));
@@ -71,15 +92,56 @@ const Words = {
     } catch { /* the generator needs a few known words; grammar examples still work */ }
     this.sentencePool = list;
   },
-  /// Short sentences containing the word, fewest unlearned characters first.
+  /// Short sentences containing the word: fewest unlearned characters first, then ones that use
+  /// other words from the same topic, so a food word turns up in a food sentence.
   sentencesFor(word) {
     const unknown = zh => hanziIn(zh).filter(c => Progress.status(c) === 'new').length;
+    const topical = zh => (WordData.byTopic[word.topic] ?? []).filter(x => x !== word && zh.includes(x.w)).length;
     const seen = new Set();
     return shuffle(this.sentencePool)
       .filter(s => s.zh.includes(word.w) && hanziIn(s.zh).length <= 16 && !seen.has(s.zh) && seen.add(s.zh))
-      .map(s => ({ ...s, unknown: unknown(s.zh) }))
+      .map(s => ({ ...s, unknown: unknown(s.zh), topical: topical(s.zh) }))
       .filter(s => s.unknown <= 2)
-      .sort((a, b) => a.unknown - b.unknown);
+      .sort((a, b) => (a.unknown - b.unknown) || (b.topical - a.topical));
+  },
+};
+
+/// Picks the next lesson from a list of words (most common first).
+/// 1. Look at the next few unlearned words and start from the one needing the fewest new characters.
+/// 2. Fill up from the same set, preferring words that share a character with ones already picked.
+/// 3. Each word costs 1 plus its new characters; a lesson holds at most `budget` of these and 2–4 words.
+const Lessons = {
+  lookahead: 8, maxWords: 4,
+  newChars(w, taken = new Set()) { return [...new Set(w.chars.filter(c => Progress.status(c) === 'new' && !taken.has(c)))]; },
+  writable(w) { return !HanziData.strokesLoaded || w.chars.every(c => HanziData.strokeData(c)); },
+  plan(list, budget = Math.max(2, Settings.wordsPerSession)) {
+    const fresh = list.filter(w => w.l <= Settings.wordMaxLevel && WordProgress.status(w.w) === 'new' && this.writable(w));
+    if (!fresh.length) return null;
+    const look = fresh.slice(0, this.lookahead);
+    const anchor = look.reduce((best, w) => (this.newChars(w).length < this.newChars(best).length ? w : best), look[0]);
+    const words = [anchor];
+    const chars = new Set(this.newChars(anchor));
+    let used = 1 + chars.size;
+    const fill = candidates => {
+      while (words.length < this.maxWords) {
+        const options = candidates.filter(w => !words.includes(w)).map((w, i) => {
+          const extra = this.newChars(w, chars);
+          const shared = w.chars.some(c => words.some(x => x.chars.includes(c)));
+          return { w, extra, score: extra.length * 10 - (shared ? 15 : 0) + i };
+        }).filter(o => used + 1 + o.extra.length <= budget).sort((a, b) => a.score - b.score);
+        if (!options.length) return;
+        const o = options[0];
+        words.push(o.w);
+        o.extra.forEach(c => chars.add(c));
+        used += 1 + o.extra.length;
+      }
+    };
+    fill(fresh.filter(w => w !== anchor && w.t === anchor.t).slice(0, 12));
+    if (words.length < 2) fill(fresh.filter(w => w !== anchor).slice(0, this.lookahead));
+    words.sort((a, b) => a.rank - b.rank);
+    const order = [];
+    for (const w of words) for (const c of w.chars) if (chars.has(c) && !order.includes(c)) order.push(c);
+    return { words, chars: order, set: anchor.t, name: WordData.setName(anchor.t), size: used };
   },
 };
 
@@ -98,6 +160,30 @@ function speakButton(text) {
   return speakable() ? h('button', { class: 'speak', 'aria-label': 'Play pronunciation', onclick: () => speak(text) }, Icons.sound()) : null;
 }
 
+// ---- Shared pieces ----
+
+/// A word in hanzi with the characters you haven't learned yet picked out.
+function wordHan(w, cls = '') {
+  return h('span', { class: `han ${cls}` }, w.chars.map(c => (Progress.status(c) === 'new' ? h('span', { class: 'new-char' }, c) : c)));
+}
+
+/// The Learn button: "Learn 3 words", and how many new characters come with them.
+function learnButton(plan, onStart, loaded) {
+  if (!loaded) return primaryButton('Loading…', null, true);
+  if (!plan) return primaryButton('Nothing new', null, true);
+  const n = plan.words.length;
+  return h('button', { class: 'btn primary two-line', onclick: onStart },
+    h('span', null, `Learn ${n} word${n === 1 ? '' : 's'}`),
+    plan.chars.length ? h('span', { class: 'sub' }, `+ ${plan.chars.length} new character${plan.chars.length === 1 ? '' : 's'}`) : null);
+}
+
+function startLesson(title, plan, due = []) {
+  App.present(new WordSession(title, { lesson: plan, review: due.slice(0, Settings.sessionSize) }));
+}
+function startReview(title, due) {
+  if (due.length) App.present(new WordSession(title, { review: due.slice(0, Settings.sessionSize) }));
+}
+
 // ---- Words tab ----
 
 class WordsHome {
@@ -106,73 +192,141 @@ class WordsHome {
   content() {
     if (!WordData.loaded) return h('div', { class: 'card notice' }, h('p', { class: 'muted' }, 'The word list could not be loaded. Check your connection and reload the page.'));
     const due = Words.due();
-    const ready = Words.ready();
-    const reviewN = Math.min(due.length, Settings.sessionSize);
-    const newN = Math.min(Settings.wordsPerSession, ready.length);
     const loaded = HanziData.strokesLoaded;
+    const plan = Lessons.plan(WordData.all);
+    const reviewN = Math.min(due.length, Settings.sessionSize);
+    const view = Settings.wordsView === 'topic' ? 'topic' : 'hsk';
     return h('div', { class: 'stack' },
-      tiles([[due.length, 'Due', 'accent'], [ready.length, 'Ready to learn', 'amber'], [Words.learned(), 'Known', 'jade']]),
+      segmented([['hsk', 'By HSK level'], ['topic', 'By topic']], view, v => { Settings.wordsView = v; saveSettings(); this.refresh(); }, 'Study by'),
+      tiles([[due.length, 'Due', 'accent'], [Words.ready().length, 'Ready to learn', 'amber'], [Words.learned(), 'Known', 'jade']]),
       h('div', { class: 'actions' },
-        primaryButton(!loaded ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => this.startReview(due), !loaded || !reviewN),
-        primaryButton(!loaded ? 'Loading…' : newN ? `Learn ${newN} new` : 'No new to learn', () => this.startLearn(ready), !loaded || !newN)),
-      h('p', { class: 'footnote' }, 'A word unlocks once you’ve learned all of its characters. New words come most common first.'),
+        primaryButton(!loaded ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => startReview('Review words', due), !loaded || !reviewN),
+        learnButton(plan, () => startLesson('Learn words', plan), loaded)),
+      view === 'hsk' ? this.levels() : this.topics(),
       section('New words', h('div', { class: 'card list' },
-        stepper(Settings.wordsPerSession, 0, 20, 1, `${Settings.wordsPerSession} per session`, v => { Settings.wordsPerSession = v; saveSettings(); this.refresh(); }),
+        stepper(Settings.wordsPerSession, 2, 12, 1, `Lesson size: ${Settings.wordsPerSession}`, v => { Settings.wordsPerSession = v; saveSettings(); this.refresh(); }),
         selectRow('Introduce from', HanziData.levels.map(l => [l, l === 1 ? 'HSK 1' : `HSK 1–${l}`]), Settings.wordMaxLevel,
-          v => { Settings.wordMaxLevel = Number(v); saveSettings(); this.refresh(); }, 'word-max-level'))),
-      section('Quick drill', h('div', { class: 'card list' }, HanziData.levels.map(l => {
-        const words = WordData.byLevel[l] ?? [];
-        const n = Words.learned(words);
-        const open = words.some(w => WordData.unlocked(w));
-        return h('button', { class: 'row level-row', disabled: !loaded || !open, onclick: () => this.startDrill(l) },
-          h('span', { class: 'level-name' }, `HSK ${l}`),
-          h('span', { class: 'bar' }, h('span', { style: { width: `${(100 * n) / Math.max(words.length, 1)}%` } })),
-          h('span', { class: 'num muted small' }, `${n}/${words.length}`), Icons.play());
-      })), h('p', { class: 'footnote' }, 'Ten random words you’ve unlocked from the level. New ones are taught; the rest are from memory.')));
+          v => { Settings.wordMaxLevel = Number(v); saveSettings(); this.refresh(); }, 'word-max-level')),
+        h('p', { class: 'footnote' }, 'Each word and each new character counts as one.')));
   }
 
-  startReview(due) {
-    const items = due.slice(0, Settings.sessionSize).map(word => ({ word, kind: 'review' }));
-    if (items.length) App.present(new WordSession('Review words', items));
+  levels() {
+    return section('HSK levels', h('div', { class: 'level-cards' }, HanziData.levels.map(l => {
+      const words = WordData.byLevel[l] ?? [];
+      const n = Words.learned(words);
+      return h('button', { class: 'level-card', onclick: () => App.push(new WordGroupScreen('level', l)) },
+        h('span', { class: 'group-icon' }, String(l)),
+        h('span', { class: 'grow group-text' },
+          h('span', { class: 'group-line' }, h('span', { class: 'strong' }, `HSK ${l}`), h('span', { class: 'muted small num' }, `${n} of ${words.length} known`)),
+          h('span', { class: 'bar' }, h('span', { style: { width: `${(100 * n) / Math.max(words.length, 1)}%` } }))),
+        Icons.chevron());
+    })));
   }
 
-  startLearn(ready) {
-    const items = ready.slice(0, Settings.wordsPerSession).map(word => ({ word, kind: 'learn' }));
-    if (items.length) App.present(new WordSession('Learn words', items));
+  topics() {
+    const tile = t => {
+      const words = WordData.byTopic[t.id] ?? [];
+      const n = Words.learned(words);
+      return h('button', { class: `topic-tile${t.everyday ? ' everyday' : ''}`, onclick: () => App.push(new WordGroupScreen('topic', t.id)) },
+        h('span', { class: 'group-icon han' }, t.glyph),
+        h('span', { class: 'grow group-text' },
+          h('span', { class: 'topic-name' }, t.name),
+          h('span', { class: 'topic-meter' }, h('span', { class: 'bar' }, h('span', { style: { width: `${(100 * n) / Math.max(words.length, 1)}%` } })), h('span', { class: 'muted tiny num' }, `${n}/${words.length}`))));
+    };
+    return [
+      section('Topics', h('div', { class: 'topic-grid' }, WordData.topics.filter(t => !t.everyday).map(tile))),
+      section('Everyday language', h('div', { class: 'topic-grid' }, WordData.topics.filter(t => t.everyday).map(tile))),
+    ];
+  }
+}
+
+/// One HSK level or one topic: its next lesson, its reviews and all its words.
+class WordGroupScreen {
+  constructor(kind, id) {
+    this.kind = kind; this.id = id; this.by = kind === 'topic' ? 'set' : 'topic'; this.open = new Set();
+    this.topic = kind === 'topic' ? WordData.topicById[id] : null;
+    this.title = this.topic ? this.topic.name : `HSK ${id}`;
+  }
+  get words() { return this.topic ? WordData.byTopic[this.id] : WordData.byLevel[this.id] ?? []; }
+
+  content() {
+    const words = this.words;
+    const loaded = HanziData.strokesLoaded;
+    const plan = Lessons.plan(words);
+    const due = Words.due(words);
+    const known = Words.learned(words);
+    const next = new Set(plan?.words ?? []);
+    const levels = Settings.wordMaxLevel < 6 ? `HSK 1–${Settings.wordMaxLevel} · ` : '';
+    return h('div', { class: 'stack' },
+      h('div', { class: 'group-head' },
+        h('span', { class: `group-icon big${this.topic ? ' han' : ''}` }, this.topic ? this.topic.glyph : String(this.id)),
+        h('span', { class: 'grow' }, h('span', { class: 'strong block' }, `${known} of ${words.length} known`), h('span', { class: 'muted small' }, `${levels}Most common first`))),
+      plan ? this.lessonCard(plan, due, loaded) : h('div', { class: 'card notice' },
+        h('p', { class: 'strong' }, 'Every word here is learned'),
+        h('div', { class: 'actions' }, primaryButton(due.length ? `Review ${Math.min(due.length, Settings.sessionSize)}` : 'Nothing due', () => startReview(`${this.title}: review`, due), !loaded || !due.length))),
+      known >= 4 ? button(`Quick drill: 10 known words`, () => this.drill(), !loaded, 'drill-btn') : null,
+      this.topic ? segmented([['set', 'By set'], ['level', 'By HSK level']], this.by, v => { this.by = v; this.refresh(); }, 'List words') : null,
+      this.sections(words, next));
   }
 
-  startDrill(level) {
-    const picks = shuffle((WordData.byLevel[level] ?? []).filter(w => WordData.unlocked(w))).slice(0, 10);
-    const items = picks.map(word => ({ word, kind: WordProgress.status(word.w) === 'new' ? 'learn' : 'review' }));
-    if (items.length) App.present(new WordSession(`HSK ${level} drill`, items));
+  lessonCard(plan, due, loaded) {
+    return h('div', { class: 'lesson-card' },
+      h('div', { class: 'lesson-top' }, h('span', { class: 'lesson-label' }, `Next lesson · ${plan.name}`), h('span', { class: 'muted small num' }, `${plan.size} item${plan.size === 1 ? '' : 's'}`)),
+      h('div', { class: 'chips' }, plan.words.map(w => h('span', { class: 'word-chip' }, wordHan(w), h('span', { class: 'muted small' }, cap(w.m))))),
+      plan.chars.length ? h('div', { class: 'muted small' }, 'New characters first: ', h('span', { class: 'han new-char lesson-chars' }, plan.chars.join(' '))) : null,
+      h('div', { class: 'actions' },
+        primaryButton(!loaded ? 'Loading…' : due.length ? `Review ${Math.min(due.length, Settings.sessionSize)}` : 'Nothing due', () => startReview(`${this.title}: review`, due), !loaded || !due.length),
+        primaryButton(loaded ? 'Start lesson' : 'Loading…', () => startLesson(this.title, plan), !loaded)));
+  }
+
+  drill() {
+    const learned = this.words.filter(w => WordProgress.status(w.w) !== 'new');
+    App.present(new WordSession(`${this.title}: drill`, { review: shuffle(learned).slice(0, 10) }));
+  }
+
+  sections(words, next) {
+    let groups;
+    if (this.kind === 'level') {
+      groups = WordData.topics.map(t => [t.name, words.filter(w => w.topic === t.id)]);
+    } else if (this.by === 'set') {
+      groups = Object.entries(this.topic.sets).map(([sid, name]) => [name, words.filter(w => w.t === `${this.id}.${sid}`)]);
+    } else {
+      groups = HanziData.levels.map(l => [`HSK ${l}`, words.filter(w => w.l === l)]);
+    }
+    const showLevel = !(this.kind === 'topic' && this.by === 'level') && this.kind !== 'level';
+    return groups.filter(([, list]) => list.length).map(([name, list]) => {
+      const key = name;
+      const shown = this.open.has(key) ? list : list.slice(0, 30);
+      return section(null, h('div', { class: 'list-head' }, h('h2', { class: 'group-title' }, name), h('span', { class: 'muted small num' }, `${Words.learned(list)} of ${list.length}`)),
+        h('div', { class: 'card list' }, shown.map(w => this.row(w, next, showLevel)),
+          shown.length < list.length ? h('button', { class: 'row link-row', onclick: () => { this.open.add(key); this.refresh(); } }, `Show all ${list.length}`) : null));
+    });
+  }
+
+  row(w, next, showLevel) {
+    const status = WordProgress.isDue(w.w) ? ['Due', 'due'] : WordProgress.status(w.w) !== 'new' ? ['Known', 'known'] : next.has(w) ? ['Next', 'next'] : null;
+    return h('div', { class: 'row wrow' },
+      wordHan(w, 'wrow-han'),
+      h('span', { class: 'grow wrow-text' }, h('span', { class: 'pinyin' }, w.p), h('span', { class: 'muted small clamp1' }, cap(w.m))),
+      showLevel ? h('span', { class: 'hsk-badge' }, `HSK ${w.l}`) : null,
+      status ? h('span', { class: `status-chip ${status[1]}` }, status[0]) : null);
   }
 }
 
 // ---- A word session ----
 
 const WORD_STEP_TITLES = {
+  intro: 'This lesson', ctrace: 'New character: trace it', crecall: 'Now write it from memory',
   meet: 'New word', recognise: 'What does it mean?', pick: 'Which word is it?', write: 'Write it from memory', use: 'Fill the gap',
 };
 
 const WORD_STEPS = ['meet', 'recognise', 'pick', 'write', 'use'];
 
-/// Splits new words into groups of 2–4, as even as possible (5 → 3 + 2, 6 → 3 + 3).
-function wordGroups(list) {
-  const count = Math.ceil(list.length / 4);
-  const groups = [];
-  let at = 0;
-  for (let g = 0; g < count; g++) {
-    const size = Math.ceil((list.length - at) / (count - g));
-    groups.push(list.slice(at, at + size));
-    at += size;
-  }
-  return groups;
-}
-
-/// Each step's last appearance of a word is where the word gets its grade.
+/// Each word's last step is where the word gets its grade.
 function markLast(steps) {
   const seen = new Set();
   for (let i = steps.length - 1; i >= 0; i--) {
+    if (!steps[i].item) continue;
     steps[i].last = !seen.has(steps[i].item);
     seen.add(steps[i].item);
   }
@@ -180,19 +334,25 @@ function markLast(steps) {
 }
 
 class WordSession {
-  constructor(title, items) {
+  /// `lesson`: a plan from Lessons.plan (new characters, then new words). `review`: words to review.
+  constructor(title, { lesson = null, review = [] }) {
     Words.buildSentencePool();
     Object.assign(this, { title, fill: true, needsStrokes: true, index: 0, results: [], requeued: new Set(), view: null });
-    const learn = items.filter(it => it.kind === 'learn').map(it => it.word);
-    const review = items.filter(it => it.kind !== 'learn');
-    this.steps = markLast([
-      ...wordGroups(learn).flatMap(group => this.lesson(group)),
-      ...review.flatMap(it => this.sequence(this.plan(it))),
-    ]);
+    const steps = [];
+    if (lesson) {
+      steps.push({ step: 'intro', plan: lesson });
+      for (const c of lesson.chars) {
+        const word = lesson.words.find(w => w.chars.includes(c));
+        steps.push({ step: 'ctrace', char: c, word }, { step: 'crecall', char: c, word });
+      }
+      steps.push(...this.lesson(lesson.words));
+    }
+    for (const word of review) steps.push(...this.sequence(this.plan({ word, kind: 'review' })));
+    this.steps = markLast(steps);
   }
 
-  /// New words in a group are all met first, then each later step runs for every word in the
-  /// group in a shuffled order, so a question can be about any of them, not just the last one seen.
+  /// New words are all met first, then each later step runs for every word in the lesson in a
+  /// shuffled order, so a question can be about any of them, not just the last one seen.
   lesson(group) {
     const items = group.map(word => this.plan({ word, kind: 'learn' }, group));
     const steps = [];
@@ -238,7 +398,7 @@ class WordSession {
 
   next() {
     const cur = this.steps[this.index];
-    if (cur.last) this.finish(cur.item);
+    if (cur.item && cur.last) this.finish(cur.item);
     this.index++;
     this.refresh();
   }
@@ -253,9 +413,12 @@ class WordSession {
       this.view.el);
   }
 
-  step({ item, step }) {
+  step(cur) {
+    const { item, step } = cur;
     const next = () => this.next();
     switch (step) {
+      case 'intro': return lessonIntro(cur.plan, next);
+      case 'ctrace': case 'crecall': return charStep(cur.char, cur.word, step === 'ctrace' ? 'trace' : 'recall', next);
       case 'meet': return meetStep(item, next);
       case 'recognise': return recogniseStep(item, ok => { if (!ok) item.slips++; next(); });
       case 'pick': return pickStep(item, ok => { if (!ok) item.misses++; next(); });
@@ -279,6 +442,55 @@ class WordSession {
       ] : h('p', { class: 'muted' }, 'Nothing was practised.'),
       primaryButton('Done', () => App.dismiss()));
   }
+}
+
+/// The lesson's first screen: its new characters, then its words.
+function lessonIntro(plan, onStart) {
+  const fresh = new Set(plan.chars);
+  const note = w => {
+    const uses = w.chars.filter(c => fresh.has(c));
+    return uses.length ? `Uses ${[...new Set(uses)].join(' and ')}` : 'You know its characters';
+  };
+  return h('div', { class: 'word-step' },
+    h('div', { class: 'intro-head' },
+      h('span', { class: 'intro-title' }, plan.name),
+      h('span', { class: 'muted small' }, [plan.chars.length ? `${plan.chars.length} new character${plan.chars.length === 1 ? '' : 's'}` : null,
+        `${plan.words.length} word${plan.words.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
+    plan.chars.length ? section('First, the new characters', h('div', { class: 'intro-chars' }, plan.chars.map(c => {
+      const hz = HanziData.hanzi(c);
+      return h('div', { class: 'intro-char' }, h('span', { class: 'han new-char' }, c), h('span', { class: 'pinyin' }, hz ? primaryPinyin(hz) : ''),
+        h('span', { class: 'muted small clamp2' }, hz ? cap(shortDefinition(hz).split(';')[0]) : ''));
+    }))) : null,
+    section(plan.chars.length ? 'Then the words' : 'The words', h('div', { class: 'card list' }, plan.words.map(w =>
+      h('div', { class: 'row' }, h('span', { class: 'han intro-word' }, w.chars.map(c => (fresh.has(c) ? h('span', { class: 'new-char' }, c) : c))),
+        h('span', { class: 'grow' }, h('span', { class: 'strong block' }, cap(w.m)), h('span', { class: 'muted small' }, note(w))))))),
+    h('div', { class: 'step-end' }, primaryButton('Start', onStart)));
+}
+
+/// A new character inside a word lesson: trace it, then write it from memory.
+function charStep(c, word, mode, onDone) {
+  const hz = HanziData.hanzi(c), data = HanziData.strokeData(c);
+  let session = null, retry = null;
+  const root = h('div', { class: 'question' });
+  const make = (stage = null) => { session = hz && data ? new WritingSession(hz, data, stage ?? mode, Settings.leniency) : null; retry = stage; };
+  const render = () => setKids(root,
+    word ? h('div', { class: 'for-word' }, h('span', { class: 'han' }, word.chars.map(x => (x === c ? h('span', { class: 'new-char' }, x) : h('span', { class: 'muted' }, x)))),
+      h('span', { class: 'muted small' }, 'for ', h('span', { class: 'strong' }, cap(word.m)))) : null,
+    characterPrompt(hz, (session?.mode ?? mode) !== 'recall' || session?.isChecked),
+    session ? writingArea(session, {
+      onWatch: () => App.present(new StrokeOrderSheet(hz)),
+      onChecked: s => {
+        if (!retry) Progress.record(c, s.grade, mode === 'recall');
+        if (retry === 'trace' && s.allCorrect) make('recall');
+        render();
+      },
+      result: s => resultCard(s, mode === 'trace' || retry === 'trace'
+        ? [button('Trace again', () => { make('trace'); render(); }), primaryButton(mode === 'trace' ? 'Continue' : 'Now from memory', () => { if (mode === 'trace') onDone(); else { make('recall'); render(); } })]
+        : [button('Retry', () => { make('trace'); render(); }), primaryButton('Continue', onDone)]),
+    }) : loading('Loading strokes…'));
+  make();
+  render();
+  return root;
 }
 
 /// The sentence with the word picked out.
