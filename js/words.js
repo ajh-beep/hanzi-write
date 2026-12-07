@@ -302,8 +302,8 @@ function meetStep(item, onNext) {
   }, h('div', { class: 'flashcard-inner' },
     h('div', { class: 'face front' }, h('span', { class: `han flash-word len-${Math.min(w.chars.length, 4)}` }, w.w)),
     h('div', { class: 'face back', 'aria-hidden': 'true' },
-      h('span', { class: 'word-meaning' }, cap(w.m)),
-      h('span', { class: 'word-py-row' }, h('span', { class: 'word-py' }, w.p), speakBtn))));
+      h('span', { class: 'flash-meaning' }, cap(w.m)),
+      h('span', { class: 'word-py-row flash-py' }, h('span', { class: 'word-py' }, w.p), speakBtn))));
   const next = primaryButton('Show meaning', () => (flipped ? onNext() : flip()));
   function flip() {
     flipped = !flipped;
@@ -314,13 +314,15 @@ function meetStep(item, onNext) {
     card.querySelector('.back').setAttribute('aria-hidden', String(!flipped));
     next.textContent = 'Got it';
   }
+  // The example sits at the bottom, just above the button.
   return h('div', { class: 'word-step' },
     card,
-    item.example ? h('div', { class: 'card example' },
-      h('span', { class: 'tiny muted strong' }, 'Example'),
-      h('span', { class: 'han example-zh' }, markWord(item.example.zh, w.w)),
-      h('span', { class: 'muted small' }, item.example.en)) : null,
-    h('div', { class: 'step-end' }, next));
+    h('div', { class: 'step-end' },
+      item.example ? h('div', { class: 'card example' },
+        h('span', { class: 'tiny muted strong' }, 'Example'),
+        h('span', { class: 'han example-zh' }, markWord(item.example.zh, w.w)),
+        h('span', { class: 'muted small' }, item.example.en)) : null,
+      next));
 }
 
 /// See the word, pick its meaning.
