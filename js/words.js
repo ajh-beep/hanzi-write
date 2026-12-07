@@ -34,7 +34,8 @@ const Words = {
 
   /// Wrong answers: words you can read that share a character with this one first (明天 for 今天),
   /// then other words of the same length. Meanings never repeat, so each choice is distinguishable.
-  lookalikes(word, n = 3) {
+  /// `mates` (words just met in the same group) come first, so choices test which new word is which.
+  lookalikes(word, n = 3, mates = []) {
     const meanings = new Set([fold(word.m)]);
     const pool = [];
     const add = list => {
@@ -45,6 +46,12 @@ const Words = {
         pool.push(x);
       }
     };
+    const fromMates = [];
+    for (const x of shuffle(mates)) {
+      if (fromMates.length >= Math.min(2, n) || x.w === word.w || meanings.has(fold(x.m))) continue;
+      meanings.add(fold(x.m));
+      fromMates.push(x);
+    }
     const shares = x => x.chars.some(c => word.chars.includes(c));
     const sameLength = x => x.chars.length === word.chars.length;
     const readable = WordData.all.filter(x => WordData.unlocked(x));
@@ -52,7 +59,7 @@ const Words = {
     add(shuffle(readable.filter(sameLength).slice(0, 200)));
     add(WordData.all.filter(shares).slice(0, 4));
     add(shuffle(WordData.all.filter(sameLength).slice(0, 400)));
-    return shuffle(pool.slice(0, Math.max(n, 5))).slice(0, n);
+    return shuffle(fromMates.concat(shuffle(pool.slice(0, Math.max(n, 5))).slice(0, n - fromMates.length)));
   },
 
   /// Sentences to show the word in use: the grammar examples plus freshly generated ones.
@@ -147,25 +154,75 @@ const WORD_STEP_TITLES = {
   meet: 'New word', recognise: 'What does it mean?', pick: 'Which word is it?', write: 'Write it from memory', use: 'Fill the gap',
 };
 
+const WORD_STEPS = ['meet', 'recognise', 'pick', 'write', 'use'];
+
+/// Splits new words into groups of 2–4, as even as possible (5 → 3 + 2, 6 → 3 + 3).
+function wordGroups(list) {
+  const count = Math.ceil(list.length / 4);
+  const groups = [];
+  let at = 0;
+  for (let g = 0; g < count; g++) {
+    const size = Math.ceil((list.length - at) / (count - g));
+    groups.push(list.slice(at, at + size));
+    at += size;
+  }
+  return groups;
+}
+
+/// Each step's last appearance of a word is where the word gets its grade.
+function markLast(steps) {
+  const seen = new Set();
+  for (let i = steps.length - 1; i >= 0; i--) {
+    steps[i].last = !seen.has(steps[i].item);
+    seen.add(steps[i].item);
+  }
+  return steps;
+}
+
 class WordSession {
   constructor(title, items) {
     Words.buildSentencePool();
     Object.assign(this, { title, fill: true, needsStrokes: true, index: 0, results: [], requeued: new Set(), view: null });
-    this.steps = items.flatMap(it => this.plan(it));
+    const learn = items.filter(it => it.kind === 'learn').map(it => it.word);
+    const review = items.filter(it => it.kind !== 'learn');
+    this.steps = markLast([
+      ...wordGroups(learn).flatMap(group => this.lesson(group)),
+      ...review.flatMap(it => this.sequence(this.plan(it))),
+    ]);
   }
+
+  /// New words in a group are all met first, then each later step runs for every word in the
+  /// group in a shuffled order, so a question can be about any of them, not just the last one seen.
+  lesson(group) {
+    const items = group.map(word => this.plan({ word, kind: 'learn' }, group));
+    const steps = [];
+    for (const step of WORD_STEPS) {
+      let round = items.filter(it => it.steps.includes(step));
+      if (step !== 'meet') {
+        round = shuffle(round);
+        // Don't ask about the same word twice in a row across rounds.
+        const prev = steps[steps.length - 1]?.item;
+        if (round.length > 1 && round[0] === prev) [round[0], round[1]] = [round[1], round[0]];
+      }
+      steps.push(...round.map(item => ({ item, step })));
+    }
+    return steps;
+  }
+
+  sequence(item) { return item.steps.map(step => ({ item, step })); }
 
   /// New words: meet, recognise, pick, write, use. Reviews: pick, write, use.
   /// "Use" needs a sentence with the word in it, so some words skip it.
-  plan({ word, kind }) {
+  plan({ word, kind }, mates = []) {
     const sentences = Words.sentencesFor(word);
     const item = {
-      word, kind, others: Words.lookalikes(word, 3),
+      word, kind, others: Words.lookalikes(word, 3, mates),
       use: sentences[0] ?? null, example: kind === 'learn' ? sentences[1] ?? null : null,
       misses: 0, slips: 0,
     };
-    const steps = kind === 'learn' ? ['meet', 'recognise', 'pick', 'write'] : ['pick', 'write'];
-    if (item.use && item.others.length >= 2) steps.push('use');
-    return steps.map((step, i) => ({ item, step, last: i === steps.length - 1 }));
+    item.steps = kind === 'learn' ? ['meet', 'recognise', 'pick', 'write'] : ['pick', 'write'];
+    if (item.use && item.others.length >= 2) item.steps.push('use');
+    return item;
   }
 
   /// Wrong picks or a forgotten character mean "again"; small slips mean "good".
@@ -175,7 +232,7 @@ class WordSession {
     this.results.push({ w: item.word.w, grade });
     if (grade === 'again' && !this.requeued.has(item.word.w)) {
       this.requeued.add(item.word.w);
-      this.steps.push(...this.plan({ word: item.word, kind: 'review' }));
+      this.steps.push(...markLast(this.sequence(this.plan({ word: item.word, kind: 'review' }))));
     }
   }
 
