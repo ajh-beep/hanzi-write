@@ -288,18 +288,39 @@ function markWord(zh, word, cls = 'hl') {
   return [zh.slice(0, at), h('span', { class: cls }, word), zh.slice(at + word.length)];
 }
 
+/// A flashcard: the word on the front; tap to flip it over to the meaning and pinyin.
 function meetStep(item, onNext) {
   const w = item.word;
-  return h('div', { class: 'word-step' },
-    h('div', { class: 'word-hero' },
-      h('span', { class: 'han word-big' }, w.w),
+  let flipped = false;
+  const speakBtn = speakButton(w.w);
+  speakBtn?.addEventListener('click', e => e.stopPropagation());
+  const card = h('div', {
+    class: 'flashcard', role: 'button', tabindex: '0', 'aria-pressed': 'false',
+    'aria-label': `${w.w}. Tap to show the meaning`,
+    onclick: () => flip(),
+    onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } },
+  }, h('div', { class: 'flashcard-inner' },
+    h('div', { class: 'face front' }, h('span', { class: `han flash-word len-${Math.min(w.chars.length, 4)}` }, w.w)),
+    h('div', { class: 'face back', 'aria-hidden': 'true' },
       h('span', { class: 'word-meaning' }, cap(w.m)),
-      h('span', { class: 'word-py-row' }, h('span', { class: 'word-py' }, w.p), speakButton(w.w))),
+      h('span', { class: 'word-py-row' }, h('span', { class: 'word-py' }, w.p), speakBtn))));
+  const next = primaryButton('Show meaning', () => (flipped ? onNext() : flip()));
+  function flip() {
+    flipped = !flipped;
+    card.classList.toggle('flipped', flipped);
+    card.setAttribute('aria-pressed', String(flipped));
+    card.setAttribute('aria-label', flipped ? `${cap(w.m)}, ${w.p}. Tap to show the word` : `${w.w}. Tap to show the meaning`);
+    card.querySelector('.front').setAttribute('aria-hidden', String(flipped));
+    card.querySelector('.back').setAttribute('aria-hidden', String(!flipped));
+    next.textContent = 'Got it';
+  }
+  return h('div', { class: 'word-step' },
+    card,
     item.example ? h('div', { class: 'card example' },
       h('span', { class: 'tiny muted strong' }, 'Example'),
       h('span', { class: 'han example-zh' }, markWord(item.example.zh, w.w)),
       h('span', { class: 'muted small' }, item.example.en)) : null,
-    h('div', { class: 'step-end' }, primaryButton('Got it', onNext)));
+    h('div', { class: 'step-end' }, next));
 }
 
 /// See the word, pick its meaning.
