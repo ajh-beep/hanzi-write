@@ -416,8 +416,6 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .fill .board-wrap { flex: 1 1 auto; min-height: 190px; container-type: size; align-items: center; }
 .fill .board { width: min(100cqw, 100cqh, 440px); }
 .content.fill > .summary { flex: 1 1 auto; }
-.order-pick { margin: -4px 0 12px; }
-.order-pick .segmented button { font-size: 13px; }
 /* Corrections: one mistake at a time. */
 .mistake-nav { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 2px 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
 .mistake-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 14px; font-weight: 500; line-height: 1.25; }
