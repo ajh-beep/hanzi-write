@@ -11,13 +11,13 @@ const STATUS_TITLES = { new: 'New', learning: 'Learning', known: 'Known', master
 // ---- Navigation ----
 
 const App = {
-  tab: 'practice',
+  tab: 'today',
   stacks: null,
   modals: [],
 
   init(root) {
     this.stacks = {
-      words: [new WordsHome()], practice: [new PracticeHome()],
+      today: [new TodayHome()], words: [new WordsHome()],
       sentences: [new SentencesHome()], grammar: [new GrammarHome()],
     };
     this.main = h('div', { class: 'main' });
@@ -32,7 +32,7 @@ const App = {
   get top() { return this.stack[this.stack.length - 1]; },
 
   renderTabs() {
-    const tabs = [['words', '词', 'Words'], ['practice', '写', 'Practice'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
+    const tabs = [['today', '今', 'Today'], ['words', '词', 'Words'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
     setKids(this.tabbar, ...tabs.map(([id, glyph, label]) => h('button', {
       class: id === this.tab ? 'on' : '', 'aria-current': id === this.tab ? 'page' : null,
       onclick: () => this.selectTab(id),
@@ -326,8 +326,6 @@ class PracticeHome {
     const reviewN = Math.min(due.length, Settings.sessionSize);
     const ready = HanziData.strokesLoaded;
     return h('div', { class: 'stack' },
-      homeScreenTip(() => this.refresh()),
-      streakRow(),
       tiles([[due.length, 'Due', 'accent'], [newPool.length, 'New left', 'amber'], [learned, 'Learned', 'jade']]),
       h('div', { class: 'actions' },
         primaryButton(!ready ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => this.startReview(due), !ready || !reviewN),
@@ -441,15 +439,6 @@ class ReviewSession {
 }
 
 // ---- Streak and history ----
-
-function streakRow() {
-  const streak = StudyLog.streak(), today = StudyLog.total(dayKey());
-  return h('button', { class: 'card streak-row', onclick: () => App.push(new HistoryScreen()) },
-    h('span', { class: `streak-flame${today ? ' lit' : ''}` }, Icons.flame()),
-    h('span', { class: 'grow' }, h('span', { class: 'strong' }, streak ? `${streak}-day streak` : 'No streak yet'),
-      h('span', { class: 'muted small' }, today ? `${today} practised today` : streak ? 'Practise today to keep it going' : 'Practise today to start one')),
-    Icons.chevron());
-}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1022,7 +1011,7 @@ class SettingsScreen {
           h('p', { class: 'strong' }, 'Reset all progress?'),
           h('p', { class: 'muted small' }, 'Review history for every character, word and grammar point, your streak and practice history, and the list of sentences you’ve seen will be deleted from this browser. This can’t be undone.'),
           h('div', { class: 'actions' }, button('Cancel', () => { this.confirming = false; this.refresh(); }),
-            button('Reset', () => { Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
+            button('Reset', () => { TodayPlan.clear(); Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
         : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress')),
         h('p', { class: 'footnote' }, `${Object.keys(Progress.items).length} characters, ${Object.keys(WordProgress.items).length} words and ${Object.keys(Grammar.items).length} grammar points practised; ${Sentences.seenCount} sentences seen.`)),
       section('About', h('div', { class: 'card' },

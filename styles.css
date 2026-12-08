@@ -578,3 +578,46 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .mixed-part > .stack { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .mixed-part progress, .mixed-part .meta-row .num { display: none; }
 .mixed-grammar { width: 100%; }
+
+/* ---- Today ---- */
+.today { gap: 12px; }
+.today-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.today-streak { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 0; min-height: 36px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.today-streak .icon { width: 18px; height: 18px; }
+.today-streak.lit { color: var(--amber); }
+.today-streak.lit .icon { fill: currentColor; }
+.today-bar { display: grid; gap: 4px; }
+.today-bar span { height: 5px; border-radius: 3px; background: var(--line); }
+.today-bar span.done { background: var(--jade); }
+.today-bar span.now { background: var(--accent); }
+.today-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.today-goal { gap: 4px; padding: 14px 16px; }
+.today-goal.reached .today-label { color: var(--jade); }
+.goal-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.goal-zh { font-size: 24px; font-weight: 700; line-height: 1.35; }
+.goal-line .speak { width: 40px; height: 40px; flex: none; }
+.goal-en { font-size: 15px; font-weight: 600; color: var(--muted); }
+.today-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.today-step { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; text-align: left;
+  background: var(--surface); border: 1px solid var(--line); }
+.today-step.later { background: none; border-style: dashed; }
+.today-step .strong.block { font-size: 15px; }
+.step-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 14px; font-weight: 700;
+  border: 1.5px solid var(--line); color: var(--muted); }
+.step-mark .icon { width: 16px; height: 16px; stroke-width: 2.8; }
+.step-mark.done { border: 0; background: var(--jade-soft); color: var(--jade); }
+.step-mark.now { border: 0; background: var(--accent); color: var(--on-accent); }
+.today-hz { font-size: 16px; color: var(--ink); }
+.today-now { gap: 12px; padding: 14px; border: 1.5px solid var(--accent); }
+.now-head { display: flex; align-items: center; gap: 12px; }
+.now-title { font-size: 17px; font-weight: 700; }
+.today-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.today-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; background: var(--sunk); border: 0; text-align: center; min-width: 0; }
+.today-chip .chip-hz { font-size: 26px; font-weight: 700; line-height: 1.25; }
+.chip-m { font-size: 13px; font-weight: 600; line-height: 1.25; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chip-py { font-size: 11.5px; color: var(--muted); }
+.small-pattern { font-size: 17px; padding: 10px 14px; }
+.today-done { align-items: center; text-align: center; gap: 10px; padding: 20px 16px; }
+.today-done h2 { margin: 0; font-size: 18px; }
+.today-done .big-mark { width: 48px; height: 48px; }
+.today-done .big-mark .icon { width: 26px; height: 26px; }

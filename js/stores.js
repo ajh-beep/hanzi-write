@@ -236,21 +236,37 @@ const Sentences = {
   get seenCount() { return this.saved.count; },
   generator() { return new SentenceGenerator(c => Progress.status(c) !== 'new'); },
   canMakeSentence(gen) { return gen.generate(1, this.keys, 400).length > 0; },
-  makeTasks(count, mix, gen, canWrite) {
+  /// `favour`: words or characters to bring in first (Today's new ones), each in up to two sentences;
+  /// `grammar`: a grammar point's practice id to bring in next.
+  makeTasks(count, mix, gen, canWrite, favour = [], grammar = null) {
     if (!mix.enabled.length) return [];
     // Up to half the sentences each bring in a different word learned in the Words tab (due ones
     // first); the rest are picked as usual, so sessions don't repeat the same few words.
-    const made = gen.generate(count * 3, this.keys);
-    const due = d => this.learnedWordsIn(d.sentence).filter(w => WordProgress.isDue(w)).length;
-    const ranked = made.slice().sort((a, b) => due(b) - due(a));
+    const made = favour.length ? gen.generate(count * 10, this.keys, 5000) : gen.generate(count * 3, this.keys);
     const drafts = [], covered = new Set();
-    for (const d of ranked) {
-      if (drafts.length >= Math.ceil(count / 2)) break;
-      const fresh = this.learnedWordsIn(d.sentence).filter(w => !covered.has(w));
-      if (!fresh.length) continue;
-      drafts.push(d);
-      fresh.forEach(w => covered.add(w));
+    const take = (list, itemsOf, limit) => {
+      for (const d of list) {
+        if (drafts.length >= limit) break;
+        if (drafts.includes(d)) continue;
+        const fresh = itemsOf(d).filter(x => !covered.has(x));
+        if (!fresh.length) continue;
+        drafts.push(d);
+        fresh.forEach(x => covered.add(x));
+      }
+    };
+    if (favour.length) {
+      const uses = new Map();
+      for (const d of made) {
+        if (drafts.length >= Math.ceil(count * 0.6)) break;
+        const fresh = favour.filter(x => d.sentence.chinese.includes(x) && (uses.get(x) ?? 0) < 2);
+        if (!fresh.length) continue;
+        drafts.push(d);
+        fresh.forEach(x => uses.set(x, (uses.get(x) ?? 0) + 1));
+      }
     }
+    if (grammar) take(made, d => (d.sentence.grammar.has(grammar) ? [d] : []), Math.min(drafts.length + 2, Math.ceil(count * 0.8)));
+    const due = d => this.learnedWordsIn(d.sentence).filter(w => WordProgress.isDue(w)).length;
+    take(made.slice().sort((a, b) => due(b) - due(a)), d => this.learnedWordsIn(d.sentence), Math.ceil(count * (favour.length ? 0.8 : 0.5)));
     for (const d of made) { if (drafts.length >= count) break; if (!drafts.includes(d)) drafts.push(d); }
     drafts.splice(0, drafts.length, ...shuffle(drafts));
     const kinds = Sentences.plan(drafts.length, mix);
