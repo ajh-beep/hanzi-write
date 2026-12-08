@@ -1,11 +1,13 @@
 // Splits a sentence into words and explains what each one does and why it sits where it does.
-// Ported from HanziStudy/Models/SentenceExplainer.swift; keep the two in step.
+// Ported from HanziStudy/Models/SentenceExplainer.swift. The web app is now the main version: the 得
+// explanations (repeated verb, how-it's-done adjective) are not in the Swift file.
 'use strict';
 
 const ROLE_TITLES = {
   subject: 'Subject', owner: 'Owner', time: 'When', place: 'Where', verb: 'Action', object: 'Object', description: 'Description',
   person: 'Person', number: 'Number', measure: 'Measure word', determiner: 'Which one', negation: 'Negative', question: 'Question',
   aspect: 'Particle', linker: 'Link', modal: 'Helping verb', adverb: 'Degree', connector: 'Connector', other: 'Word',
+  repeat: 'Verb again', manner: 'How'
 };
 
 const fw = (py, meaning, role, note = null, isVerb = false) => ({ py, meaning, role, note, isVerb });
@@ -145,7 +147,7 @@ const Explainer = {
       const prev = k > 0 ? tokens[k - 1] : null;
       const next = k + 1 < tokens.length ? tokens[k + 1] : null;
       let role, meaning, note = null, py = this.pinyin(w);
-      const fn = this.functionWord(w, prev, next, tokens, k);
+      const fn = this.mannerPart(w, k, tokens) ?? this.functionWord(w, prev, next, tokens, k);
       if (fn) {
         role = fn.role; meaning = fn.meaning; note = fn.note;
         if (fn.py) py = fn.py;
@@ -223,6 +225,35 @@ const Explainer = {
   shorten(meaning) {
     const first = meaning.split(';')[0];
     return first.length > 28 ? first.slice(0, 26) + '…' : first;
+  },
+
+  /// The parts of a 得 sentence that need their own explanation: 睡觉睡得很好 repeats the verb,
+  /// and the adjective after 得 says how the action is done.
+  mannerPart(w, k, tokens) {
+    const de = tokens.indexOf('得');
+    if (de < 0) return null;
+    const prev = tokens[k - 1], next = tokens[k + 1];
+    if (k === de - 1 && prev) {
+      const m = MANNER_ACTIVITIES[prev];
+      if (m && m[0] === w) {
+        const object = Array.from(prev).slice(Array.from(w).length).join('');
+        return { py: this.pinyin(w), meaning: CONTENT[prev]?.meaning ?? '', role: 'repeat',
+          note: `${prev} is a verb plus its object (${w} + ${object}). The object can't come right before 得, so the verb ${w} is said again: ${prev}${w}得… You can also leave the object out: ${w}得…` };
+      }
+      if (w === '说' && Lexicon.nouns.some(n => n.zh === prev && has(n.tags, 'language'))) {
+        return { py: 'shuō', meaning: 'speak', role: 'verb',
+          note: `The object ${prev} comes before the verb, then 得 and how well. You can also say the verb twice: 说${prev}说得…` };
+      }
+    }
+    if (k > de && MANNER_ADVERBS[w]) {
+      return { py: this.pinyin(w), meaning: MANNER_ADVERBS[w], role: 'manner',
+        note: `How it's done. After 得, the adjective ${w} describes the action rather than a person or thing: here it means "${MANNER_ADVERBS[w]}".` };
+    }
+    if (k > de && w === '很' && MANNER_ADVERBS[next]) {
+      return { py: 'hěn', meaning: '(very)', role: 'adverb',
+        note: `Usually goes before the adjective after 得, and it's mild here: 很${next} just means "${MANNER_ADVERBS[next]}", not "very ${MANNER_ADVERBS[next]}".` };
+    }
+    return null;
   },
 
   functionWord(w, prev, next, tokens, index) {

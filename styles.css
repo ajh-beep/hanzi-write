@@ -342,7 +342,7 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 /* ---- Explain ---- */
 [class*="role-"] { --h: 0; --s: 62%; }
 .role-subject { --h: 214; } .role-owner, .role-person { --h: 248; } .role-time { --h: 280; } .role-place { --h: 176; }
-.role-verb { --h: 4; } .role-object, .role-determiner { --h: 26; } .role-description, .role-adverb { --h: 140; }
+.role-verb, .role-repeat { --h: 4; } .role-object, .role-determiner { --h: 26; } .role-description, .role-adverb, .role-manner { --h: 140; }
 .role-number, .role-measure { --h: 32; --s: 32%; } .role-negation { --h: 332; } .role-question { --h: 160; }
 .role-aspect { --h: 190; } .role-linker, .role-connector { --h: 200; --s: 10%; } .role-modal { --h: 44; --s: 75%; }
 .role-other { --h: 200; --s: 6%; }
