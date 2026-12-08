@@ -202,12 +202,7 @@ class WordsHome {
       h('div', { class: 'actions' },
         primaryButton(!loaded ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => startReview('Review words', due), !loaded || !reviewN),
         learnButton(plan, () => startLesson('Learn words', plan), loaded)),
-      view === 'hsk' ? this.levels() : this.topics(),
-      section('New words', h('div', { class: 'card list' },
-        stepper(Settings.wordsPerSession, 2, 12, 1, `Lesson size: ${Settings.wordsPerSession}`, v => { Settings.wordsPerSession = v; saveSettings(); this.refresh(); }),
-        selectRow('Introduce from', HanziData.levels.map(l => [l, l === 1 ? 'HSK 1' : `HSK 1–${l}`]), Settings.wordMaxLevel,
-          v => { Settings.wordMaxLevel = Number(v); saveSettings(); this.refresh(); }, 'word-max-level')),
-        h('p', { class: 'footnote' }, 'Each word and each new character counts as one.')));
+      view === 'hsk' ? this.levels() : this.topics());
   }
 
   levels() {

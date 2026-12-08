@@ -330,10 +330,6 @@ class PracticeHome {
         primaryButton(!ready ? 'Loading…' : newCount ? `Learn ${newCount} new` : 'No new to learn', () => this.startLearn(newPool), !ready || !newCount)),
       mixedReviewButton(ready),
       h('p', { class: 'footnote' }, 'Review writes due characters from memory. Learn traces each new character, then has you write it from memory. Results schedule the next review.'),
-      section('New characters', h('div', { class: 'card list' },
-        stepper(Settings.newPerSession, 0, 20, 1, `${Settings.newPerSession} per session`, v => { Settings.newPerSession = v; saveSettings(); this.refresh(); }),
-        selectRow('Introduce from', HanziData.levels.map(l => [l, l === 1 ? 'HSK 1' : `HSK 1–${l}`]), Settings.newMaxLevel,
-          v => { Settings.newMaxLevel = Number(v); saveSettings(); this.refresh(); }, 'new-max-level'))),
       section('Quick drill', h('div', { class: 'card list' }, HanziData.levels.map(l => {
         const chars = HanziData.byLevel[l] ?? [];
         const n = chars.filter(c => Progress.status(c.c) !== 'new').length;
@@ -990,6 +986,8 @@ class GrammarPointScreen {
 
 // ---- Settings ----
 
+function levelChoices() { return HanziData.levels.map(l => [l, l === 1 ? 'HSK 1' : `HSK 1–${l}`]); }
+
 class SettingsScreen {
   constructor() { this.title = 'Settings'; this.closeLabel = 'Done'; this.sheet = true; this.confirming = false; this.restoring = false; }
 
@@ -1008,6 +1006,12 @@ class SettingsScreen {
       section('Sessions', h('div', { class: 'card list' },
         stepper(Settings.sessionSize, 5, 100, 5, `Up to ${Settings.sessionSize} reviews per session`, v => this.set('sessionSize', v)),
         stepper(Settings.sentencesPerSession, 5, 30, 5, `${Settings.sentencesPerSession} sentence tasks per session`, v => this.set('sentencesPerSession', v)))),
+      section('New characters', h('div', { class: 'card list' },
+        stepper(Settings.newPerSession, 0, 20, 1, `${Settings.newPerSession} per session`, v => this.set('newPerSession', v)),
+        selectRow('Introduce from', levelChoices(), Settings.newMaxLevel, v => this.set('newMaxLevel', Number(v)), 'new-max-level'))),
+      section('New words', h('div', { class: 'card list' },
+        stepper(Settings.wordsPerSession, 2, 12, 1, `Lesson size: ${Settings.wordsPerSession}`, v => this.set('wordsPerSession', v)),
+        selectRow('Introduce from', levelChoices(), Settings.wordMaxLevel, v => this.set('wordMaxLevel', Number(v)), 'word-max-level'))),
       this.backupSection(),
       section(null, h('div', { class: 'card list' }, this.confirming
         ? h('div', { class: 'row col' },
