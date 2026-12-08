@@ -1,14 +1,16 @@
 # Hanzi Write — web version
 
-The same app as the iPhone version, running in any phone browser. Everything happens on the device:
+The main version of Hanzi Write, running in any phone browser. It has moved well past the iPhone (Swift) version:
+the Today tab, Words tab, streak and history, mixed review and the extra sentence words exist only here. Everything happens on the device:
 sentences are generated locally and progress is saved in that browser (Settings → Copy backup code moves it).
 
 ## Files
 
 - `index.html` — the page for self-hosting (installable, works offline after the first visit).
 - `artifact.html` — the same app without the page wrapper, published as a claude.ai Artifact.
-- `js/` — `lexicon.js`, `generator.js`, `patterns.js` and `explainer.js` are ports of the Swift files in
-  `HanziStudy/Models/`; keep them in step. `stores.js` holds progress, settings and stroke checking; `ui.js` and `app.js` the screens.
+- `js/` — `lexicon.js`, `generator.js`, `patterns.js` and `explainer.js` started as ports of the Swift files in
+  `HanziStudy/Models/`. The web copies are now ahead (`lexicon.js` has words the Swift file lacks), so change these first.
+  `today.js` is the Today tab and its daily plan; `words.js` the Words tab. `stores.js` holds progress, settings and stroke checking; `ui.js` and `app.js` the screens.
 - `data/` — copies of `HanziStudy/Resources/*.json`.
 - `sw.js`, `manifest.webmanifest`, `icon-*.png` — offline support and home-screen icon (icons from `tools/make_web_icons.py`).
 

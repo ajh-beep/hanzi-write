@@ -7,14 +7,19 @@
 const TodayPlan = {
   /// Today's plan, made the first time it's asked for each day.
   get() {
-    let p = Storage.get('today', null);
-    if (!p || p.day !== dayKey() || p.v !== 1) { p = this.make(); Storage.set('today', p); }
+    let p = this.current();
+    if (!p) { p = this.make(); Storage.set('today', p); }
+    return p;
+  },
+  /// Today's plan if one has been made, without making one.
+  current() {
+    const p = Storage.get('today', null);
+    if (!p || p.day !== dayKey() || p.v !== 1) return null;
+    if (!p.reviewAt) { p.reviewAt = Date.now(); this.save(p); }
     return p;
   },
   save(p) { Storage.set('today', p); },
   clear() { Storage.set('today', null); },
-  /// A fresh plan for today, for when the first one is finished.
-  another() { const p = this.make(); p.round = (Storage.get('today', null)?.round ?? 1) + 1; this.save(p); return p; },
 
   make() {
     const writable = c => !HanziData.strokesLoaded || !!HanziData.strokeData(c);
@@ -57,7 +62,7 @@ const TodayPlan = {
     }
 
     return {
-      v: 1, day: dayKey(), round: 1, chars, words, goal,
+      v: 1, day: dayKey(), round: 1, reviewAt: Date.now(), chars, words, goal,
       grammar: grammar?.id ?? null, grammarBase: grammar ? Grammar.items[grammar.id]?.practiceCount ?? 0 : 0,
       sentencesDone: false,
     };
@@ -70,7 +75,8 @@ class TodayHome {
   /// The day's steps with what each needs and whether it's done.
   steps(plan) {
     const steps = [];
-    const due = mixedDue();
+    // Only what was due when the plan was made: anything that comes due later waits for the next plan.
+    const due = mixedDue(plan.reviewAt);
     const dueTotal = due.chars.length + due.words.length + due.grammar.length;
     steps.push({ id: 'review', title: 'Review', done: dueTotal === 0, due, dueTotal });
     if (plan.chars.length) {
@@ -83,18 +89,31 @@ class TodayHome {
       steps.push({ id: 'words', title: 'New words', done: !left.length, words, left });
     }
     const point = plan.grammar ? Grammar.point(plan.grammar) : null;
-    if (point) steps.push({ id: 'grammar', title: 'Grammar', done: (Grammar.items[point.id]?.practiceCount ?? 0) > plan.grammarBase, point });
+    if (point) {
+      const prog = Grammar.items[point.id];
+      const tried = (prog?.practiceCount ?? 0) > plan.grammarBase;
+      steps.push({ id: 'grammar', title: 'Grammar', done: tried && prog.lastScore >= 0.8, retry: tried && prog.lastScore < 0.8, score: prog?.lastScore, point });
+    }
     if (plan.sentencesDone || Sentences.canMakeSentence(Sentences.generator())) steps.push({ id: 'sentences', title: 'Put it together', done: plan.sentencesDone });
     return steps;
   }
 
   content() {
-    const plan = TodayPlan.get();
+    const plan = TodayPlan.current();
+    if (!plan) {
+      // Making a plan takes a moment, so show the screen first and fill it in just after.
+      if (!this.planning) {
+        this.planning = true;
+        setTimeout(() => { TodayPlan.get(); this.planning = false; this.refresh(); }, 60);
+      }
+      return h('div', { class: 'stack today' }, loading('Planning today…'));
+    }
     const steps = this.steps(plan);
     const doneCount = steps.filter(s => s.done).length;
     const current = steps.find(s => !s.done);
     return h('div', { class: 'stack today' },
       homeScreenTip(() => this.refresh()),
+      this.backupReminder(),
       h('div', { class: 'today-top' },
         this.streak(),
         h('span', { class: 'muted small num' }, `${doneCount} of ${steps.length} done`)),
@@ -105,10 +124,23 @@ class TodayHome {
       current ? null : h('div', { class: 'card today-done' },
         h('span', { class: 'big-mark jade' }, Icons.check()),
         h('h2', null, 'All done for today'),
-        button('Another round', () => { TodayPlan.another(); this.refresh(); })),
+        button('Another round', () => { TodayPlan.clear(); this.refresh(); })),
       h('div', { class: 'actions' },
         button('More practice', () => App.push(new PracticeHome())),
         button('History', () => App.push(new HistoryScreen()))));
+  }
+
+  /// A nudge to back up once there's progress worth keeping and the last backup is a week old.
+  backupReminder() {
+    const learned = Object.keys(Progress.items).length + Object.keys(WordProgress.items).length;
+    const last = Storage.get('lastBackup', null), snooze = Storage.get('backupSnooze', 0);
+    if (learned < 10 || (last && Date.now() - last < 7 * DAY) || Date.now() < snooze) return null;
+    return h('div', { class: 'card notice backup-tip' },
+      h('span', { class: 'grow' }, h('span', { class: 'strong block' }, 'Back up your progress'),
+        h('span', { class: 'muted small' }, last ? `Last backup ${timeAgo(last)}` : 'Never backed up')),
+      h('div', { class: 'actions' },
+        button('Later', () => { Storage.set('backupSnooze', Date.now() + 3 * DAY); this.refresh(); }),
+        button('Back up', () => App.present(new SettingsScreen()), false, 'primary')));
   }
 
   streak() {
@@ -142,7 +174,7 @@ class TodayHome {
       case 'review': return s.done ? 'All caught up' : this.dueLine(s);
       case 'chars': return h('span', null, s.done ? 'Learned ' : '', h('span', { class: 'han today-hz' }, plan.chars.join(' ')));
       case 'words': return h('span', null, s.done ? 'Learned ' : '', h('span', { class: 'han today-hz' }, s.words.map(w => w.w).join(' ')));
-      case 'grammar': return s.done ? 'Practised' : s.point.pattern;
+      case 'grammar': return s.done ? `Scored ${Math.round(s.score * 100)}%` : s.point.pattern;
       default: return s.done ? 'Done' : `${Settings.sentencesPerSession} sentences with today’s words`;
     }
   }
@@ -176,14 +208,15 @@ class TodayHome {
         label = `Learn ${s.left.length} word${s.left.length === 1 ? '' : 's'}`;
         break;
       case 'grammar':
-        body = h('div', { class: 'pattern small-pattern' }, s.point.pattern);
-        label = 'Learn this point';
+        body = [h('div', { class: 'pattern small-pattern' }, s.point.pattern),
+          s.retry ? h('p', { class: 'muted small' }, `You scored ${Math.round(s.score * 100)}%. Practise again to reach 80%.`) : null];
+        label = s.retry ? 'Practise again' : 'Learn this point';
         break;
       default:
         body = h('p', { class: 'muted small' }, 'Sentences that use today’s characters, words and grammar.');
         label = `Start ${Settings.sentencesPerSession} sentences`;
     }
-    const needsStrokes = s.id !== 'grammar';
+    const needsStrokes = s.id !== 'grammar' || s.retry;
     return h('li', null, h('div', { class: 'card today-now' },
       h('div', { class: 'now-head' }, h('span', { class: 'step-mark now' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'now-title block' }, this.heading(s)),
@@ -196,7 +229,7 @@ class TodayHome {
     const canWrite = c => !!HanziData.strokeData(c);
     switch (s.id) {
       case 'review':
-        if (s.dueTotal) App.present(new MixedReview());
+        if (s.dueTotal) App.present(new MixedReview(plan.reviewAt));
         return;
       case 'chars': {
         const left = plan.chars.filter(c => Progress.status(c) === 'new');
@@ -215,7 +248,8 @@ class TodayHome {
         return;
       }
       case 'grammar':
-        App.push(new GrammarPointScreen(s.point));
+        if (s.retry) new GrammarPointScreen(s.point).practise();
+        else App.push(new GrammarPointScreen(s.point));
         return;
       default: {
         const favour = plan.words.concat(plan.chars);

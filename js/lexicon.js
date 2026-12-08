@@ -1,5 +1,6 @@
 // Vocabulary and meaning rules for the sentence generator.
-// Ported from HanziStudy/Models/Lexicon.swift; keep the two in step.
+// Ported from HanziStudy/Models/Lexicon.swift. The web app is now the main version: words added
+// here since December 2026 (手表, 问题, 厨房…) are not in the Swift file.
 'use strict';
 
 // ---- small set helpers (sets are plain arrays of strings) ----
@@ -47,7 +48,7 @@ const M = {
   liang: new Measure('辆'), jian: new Measure('件'), tiao: new Measure('条'), bu: new Measure('部'), feng: new Measure('封'),
   cup: new Measure('杯', 'cup', 'cups'), glass: new Measure('杯', 'glass', 'glasses'), bowl: new Measure('碗', 'bowl', 'bowls'),
   bottle: new Measure('瓶', 'bottle', 'bottles'), piece: new Measure('块', 'piece', 'pieces'),
-  pair: new Measure('双', 'pair', 'pairs'), pairT: new Measure('条', 'pair', 'pairs'),
+  pair: new Measure('双', 'pair', 'pairs'), pairT: new Measure('条', 'pair', 'pairs'), kuai: new Measure('块'),
 };
 
 class Noun {
@@ -224,10 +225,12 @@ const Lexicon = {
     new Noun('杂志', 'magazine', 'magazines', M.ben, ['readable', 'thing', 'portable']),
     new Noun('小说', 'novel', 'novels', M.ben, ['readable', 'thing', 'portable']),
     new Noun('词典', 'dictionary', 'dictionaries', M.ben, ['thing', 'portable']),
+    new Noun('字典', 'character dictionary', 'character dictionaries', M.ben, ['thing', 'portable']),
     new Noun('电影', 'film', 'films', M.bu, ['watchable']),
     new Noun('电视', 'TV', null, null, ['watchable']),
     new Noun('节目', 'programme', 'programmes', M.ge, ['watchable']),
-    new Noun('比赛', 'match', 'matches', M.ge, ['watchable']),
+    new Noun('比赛', 'match', 'matches', M.ge, ['watchable', 'event']),
+    new Noun('会议', 'meeting', 'meetings', M.ge, ['event']),
     new Noun('音乐', 'music', null, null, ['music', 'subject']),
     new Noun('歌', 'song', 'songs', null, ['music']),
     // Languages and school
@@ -239,6 +242,8 @@ const Lexicon = {
     new Noun('历史', 'history', null, null, ['subject']),
     new Noun('汉字', 'Chinese characters', null, null, ['writing']),
     new Noun('信', 'letter', 'letters', M.feng, ['writing']),
+    new Noun('句子', 'sentence', 'sentences', M.ge, ['writing']),
+    new Noun('问题', 'question', 'questions', M.ge, ['question']),
     new Noun('作业', 'homework', null, null, ['homework']),
     // Things
     new Noun('电脑', 'computer', 'computers', M.ge, ['device', 'thing', 'portable']),
@@ -250,6 +255,7 @@ const Lexicon = {
     new Noun('冰箱', 'fridge', 'fridges', M.ge, ['thing', 'furniture']),
     new Noun('雨伞', 'umbrella', 'umbrellas', M.ba, ['thing', 'portable']),
     new Noun('钱包', 'wallet', 'wallets', M.ge, ['thing', 'portable']),
+    new Noun('手表', 'watch', 'watches', M.kuai, ['thing', 'portable']),
     new Noun('礼物', 'present', 'presents', M.ge, ['thing', 'portable']),
     new Noun('地图', 'map', 'maps', M.zhang, ['thing', 'portable']),
     new Noun('护照', 'passport', 'passports', M.ben, ['thing', 'portable']),
@@ -280,6 +286,7 @@ const Lexicon = {
     new Noun('老虎', 'tiger', 'tigers', M.zhi, ['animal']),
     new Noun('猴子', 'monkey', 'monkeys', M.zhi, ['animal']),
     new Noun('马', 'horse', 'horses', null, ['animal']),
+    new Noun('动物', 'animal', 'animals', M.zhi, ['animal']),
     // People you can have
     new Noun('孩子', 'child', 'children', M.ge, ['relative']),
     new Noun('朋友', 'friend', 'friends', M.ge, ['relative']),
@@ -292,11 +299,11 @@ const Lexicon = {
   ],
 
   ownable: ['猫', '狗', '鸟', '电脑', '手机', '照相机', '雨伞', '钱包', '护照', '词典', '包', '行李箱',
-    '自行车', '车', '地图', '票', '书', '小说', '铅笔', '帽子', '裙子', '衬衫', '钥匙'],
+    '自行车', '车', '地图', '票', '书', '小说', '铅笔', '帽子', '裙子', '衬衫', '钥匙', '手表', '字典'],
 
   maxCount: {
     '电脑': 2, '手机': 2, '照相机': 1, '冰箱': 1, '车': 2, '自行车': 2, '护照': 1, '钱包': 1,
-    '行李箱': 2, '桌子': 2, '书': 3, '小说': 2, '杂志': 3, '报纸': 3, '词典': 2, '包': 3, '雨伞': 3, '西瓜': 2, '蛋糕': 2,
+    '行李箱': 2, '桌子': 2, '手表': 2, '字典': 2, '会议': 2, '书': 3, '小说': 2, '杂志': 3, '报纸': 3, '词典': 2, '包': 3, '雨伞': 3, '西瓜': 2, '蛋糕': 2,
     '猫': 3, '狗': 3, '鸟': 3, '孩子': 3, '哥哥': 3, '姐姐': 3, '弟弟': 3, '妹妹': 3, '儿子': 3, '女儿': 3,
   },
 
@@ -304,7 +311,7 @@ const Lexicon = {
     '苹果': [2, 8], '米饭': [2, 5], '面条': [10, 30], '鸡蛋': [1, 3], '西瓜': [10, 40], '蛋糕': [15, 40],
     '香蕉': [2, 6], '饺子': [1, 3], '包子': [2, 5], '巧克力': [5, 20], '饼干': [1, 5],
     '茶': [5, 40], '水': [2, 5], '咖啡': [15, 40], '牛奶': [5, 15], '果汁': [10, 25], '啤酒': [5, 20], '可乐': [3, 6],
-    '书': [20, 80], '报纸': [1, 3], '杂志': [10, 30], '小说': [20, 60], '词典': [30, 100],
+    '书': [20, 80], '报纸': [1, 3], '杂志': [10, 30], '小说': [20, 60], '词典': [30, 100], '字典': [20, 80], '手表': [100, 900],
     '杯子': [10, 50], '雨伞': [30, 100], '地图': [5, 20], '铅笔': [1, 5], '票': [10, 100], '包': [100, 500],
     '筷子': [5, 20], '碗': [10, 30], '盘子': [10, 40],
     '裤子': [100, 300], '鞋': [150, 600], '袜子': [10, 30], '帽子': [30, 100], '裙子': [100, 300], '衬衫': [80, 300],
@@ -336,6 +343,9 @@ const Lexicon = {
     new Verb('洗', VF('wash', 'washes', 'washed', 'washing'), ['clothes'], { places: ['home'], only: ['衣服', '袜子', '裤子', '衬衫', '裙子'], likeable: false }),
     new Verb('画', VF('draw', 'draws', 'drew', 'drawing'), ['animal'], { places: ['home', 'study'], perfect: false }),
     new Verb('修', VF('fix', 'fixes', 'fixed', 'fixing'), ['device'], { places: ['home', 'work'], episodic: true, who: ['adult'] }),
+    new Verb('回答', VF('answer', 'answers', 'answered', 'answering'), ['question'], { places: ['school'], counted: true, episodic: true }),
+    new Verb('问', VF('ask', 'asks', 'asked', 'asking'), ['question'], { counted: true, episodic: true }),
+    new Verb('参加', VF('take part in', 'takes part in', 'took part in', 'taking part in'), ['event'], { episodic: true, ongoing: false }),
     new Verb('认识', VF('know', 'knows', 'knew', 'knowing'), [], { people: true, stative: true }),
     new Verb('爱', VF('love', 'loves', 'loved', 'loving'), [], { people: true, stative: true,
       ownRelative: ['妈妈', '爸爸', '孩子', '儿子', '女儿', '爷爷', '奶奶', '妹妹', '弟弟', '哥哥', '姐姐'] }),
@@ -354,7 +364,10 @@ const Lexicon = {
     new Activity('工作', VF('work', 'works', 'worked', 'working'), { likeable: true, places: ['work'], who: ['adult'], notFor: ['elderly'], perfect: false }),
     new Activity('学习', VF('study', 'studies', 'studied', 'studying'), { places: ['study', 'home', 'school'], perfect: false }),
     new Activity('看书', VF('read', 'reads', 'read', 'reading'), { places: ['study', 'home'], perfect: false }),
-    new Activity('做饭', VF('cook', 'cooks', 'cooked', 'cooking'), { skill: true, places: ['home'] }),
+    new Activity('做饭', VF('cook', 'cooks', 'cooked', 'cooking'), { skill: true, places: ['home', 'kitchen'] }),
+    new Activity('锻炼', VF('work out', 'works out', 'worked out', 'working out'), { places: ['exercise'], perfect: false }),
+    new Activity('打扫', VF('clean up', 'cleans up', 'cleaned up', 'cleaning up'), { likeable: false, places: ['home', 'kitchen'] }),
+    new Activity('玩游戏', VF('play games', 'plays games', 'played games', 'playing games'), { places: ['home'], perfect: false }),
     new Activity('吃饭', VF('eat', 'eats', 'ate', 'eating'), { places: ['eat', 'home'], plain: false }),
     new Activity('开车', VF('drive', 'drives', 'drove', 'driving'), { skill: true, who: ['adult'], perfect: false }),
     new Activity('休息', VF('rest', 'rests', 'rested', 'resting'), { likeable: false, places: ['home'], perfect: false }),
@@ -402,6 +415,8 @@ const Lexicon = {
     P({ zh: '银行', at: 'at the bank', to: 'to the bank', name: 'the bank', tags: ['work'], kind: 'errand' }),
     P({ zh: '公园', at: 'in the park', to: 'to the park', name: 'the park', tags: ['exercise', 'sport'] }),
     P({ zh: '办公室', at: 'in the office', to: 'to the office', name: 'the office', tags: ['work'] }),
+    P({ zh: '厨房', at: 'in the kitchen', to: 'to the kitchen', name: 'the kitchen', tags: ['kitchen'] }),
+    P({ zh: '花园', at: 'in the garden', to: 'to the garden', name: 'the garden', tags: ['exercise'] }),
   ],
 
   transports: [
@@ -449,11 +464,18 @@ const Lexicon = {
     new Adjective('难', 'difficult', 'more difficult', ['language']),
     new Adjective('容易', 'easy', 'easier', ['language']),
     new Adjective('有意思', 'interesting', 'more interesting', ['language', 'story']),
+    new Adjective('简单', 'simple', 'simpler', ['language']),
+    new Adjective('新鲜', 'fresh', 'fresher', ['food'], { only: ['苹果', '西瓜', '香蕉', '葡萄', '水果', '鸡蛋', '鱼'] }),
+    new Adjective('生气', 'angry', 'angrier', ['person'], { state: true }),
+    new Adjective('难过', 'sad', 'sadder', ['person'], { state: true }),
+    new Adjective('着急', 'worried', 'more worried', ['person'], { state: true }),
+    new Adjective('健康', 'healthy', 'healthier', ['person', 'animal']),
   ],
 
   times: [
     new TimeWord('每天', 'every day', 'habit'),
     new TimeWord('早上', 'in the morning', 'habit'),
+    new TimeWord('中午', 'at noon', 'habit'),
     new TimeWord('下午', 'in the afternoon', 'habit'),
     new TimeWord('晚上', 'in the evening', 'habit'),
     new TimeWord('周末', 'at the weekend', 'habit'),

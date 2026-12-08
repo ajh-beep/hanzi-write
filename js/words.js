@@ -44,8 +44,8 @@ const Words = {
   ready() {
     return WordData.all.filter(w => w.l <= Settings.wordMaxLevel && WordProgress.status(w.w) === 'new' && WordData.unlocked(w));
   },
-  due(list = null) {
-    const due = WordProgress.dueCharacters().map(s => WordData.word(s)).filter(Boolean);
+  due(list = null, now = Date.now()) {
+    const due = WordProgress.dueCharacters(now).map(s => WordData.word(s)).filter(Boolean);
     if (!list) return due;
     const inList = new Set(list);
     return due.filter(w => inList.has(w));
@@ -192,16 +192,10 @@ class WordsHome {
   content() {
     if (!WordData.loaded) return h('div', { class: 'card notice' }, h('p', { class: 'muted' }, 'The word list could not be loaded. Check your connection and reload the page.'));
     const due = Words.due();
-    const loaded = HanziData.strokesLoaded;
-    const plan = Lessons.plan(WordData.all);
-    const reviewN = Math.min(due.length, Settings.sessionSize);
     const view = Settings.wordsView === 'topic' ? 'topic' : 'hsk';
     return h('div', { class: 'stack' },
       segmented([['hsk', 'By HSK level'], ['topic', 'By topic']], view, v => { Settings.wordsView = v; saveSettings(); this.refresh(); }, 'Study by'),
       tiles([[due.length, 'Due', 'accent'], [Words.ready().length, 'Ready to learn', 'amber'], [Words.learned(), 'Known', 'jade']]),
-      h('div', { class: 'actions' },
-        primaryButton(!loaded ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => startReview('Review words', due), !loaded || !reviewN),
-        learnButton(plan, () => startLesson('Learn words', plan), loaded)),
       view === 'hsk' ? this.levels() : this.topics());
   }
 

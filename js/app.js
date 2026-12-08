@@ -313,25 +313,16 @@ class PracticeScreen {
   }
 }
 
-// ---- Practice tab ----
+// ---- More practice (opened from Today) ----
 
+/// Extra practice outside Today's plan: anything due since the plan was made, and level drills.
 class PracticeHome {
-  constructor() { this.title = 'Practice'; }
+  constructor() { this.title = 'More practice'; }
 
   content() {
-    const due = Progress.dueCharacters();
-    const newPool = HanziData.all.filter(c => c.l <= Settings.newMaxLevel && Progress.status(c.c) === 'new');
-    const learned = HanziData.all.filter(c => Progress.status(c.c) !== 'new').length;
-    const newCount = Math.min(Settings.newPerSession, newPool.length);
-    const reviewN = Math.min(due.length, Settings.sessionSize);
     const ready = HanziData.strokesLoaded;
     return h('div', { class: 'stack' },
-      tiles([[due.length, 'Due', 'accent'], [newPool.length, 'New left', 'amber'], [learned, 'Learned', 'jade']]),
-      h('div', { class: 'actions' },
-        primaryButton(!ready ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => this.startReview(due), !ready || !reviewN),
-        primaryButton(!ready ? 'Loading…' : newCount ? `Learn ${newCount} new` : 'No new to learn', () => this.startLearn(newPool), !ready || !newCount)),
       mixedReviewButton(ready),
-      h('p', { class: 'footnote' }, 'Review writes due characters from memory. Learn traces each new character, then has you write it from memory. Results schedule the next review.'),
       section('Quick drill', h('div', { class: 'card list' }, HanziData.levels.map(l => {
         const chars = HanziData.byLevel[l] ?? [];
         const n = chars.filter(c => Progress.status(c.c) !== 'new').length;
@@ -339,20 +330,7 @@ class PracticeHome {
           h('span', { class: 'level-name' }, `HSK ${l}`),
           h('span', { class: 'bar' }, h('span', { style: { width: `${(100 * n) / Math.max(chars.length, 1)}%` } })),
           h('span', { class: 'num muted small' }, `${n}/${chars.length}`), Icons.play());
-      })), h('p', { class: 'footnote' }, "Ten random characters from the level. Ones you haven't met yet are guided; the rest are from memory.")));
-  }
-
-  startReview(due) {
-    const items = due.slice(0, Settings.sessionSize).map(c => ({ c, mode: 'recall', graded: true }));
-    if (items.length) App.present(new ReviewSession('Review', items));
-  }
-
-  startLearn(newPool) {
-    const items = [];
-    for (const hz of newPool.slice(0, Settings.newPerSession)) {
-      items.push({ c: hz.c, mode: 'trace', graded: false }, { c: hz.c, mode: 'recall', graded: true });
-    }
-    if (items.length) App.present(new ReviewSession('Learn', items));
+      }))));
   }
 
   startDrill(level) {
@@ -500,10 +478,11 @@ class HistoryScreen {
 
 // ---- Mixed review: due characters, words and grammar in one session ----
 
-function mixedDue() {
-  const chars = Progress.dueCharacters().filter(c => HanziData.hanzi(c));
-  const words = WordData.loaded ? Words.due() : [];
-  const grammar = Grammar.due();
+/// What's due for review by `now`.
+function mixedDue(now = Date.now()) {
+  const chars = Progress.dueCharacters(now).filter(c => HanziData.hanzi(c));
+  const words = WordData.loaded ? Words.due(null, now) : [];
+  const grammar = Grammar.due(now);
   return { chars, words, grammar };
 }
 
@@ -521,9 +500,9 @@ function mixedReviewButton(ready) {
 class MixedReview {
   /// Up to one session's worth of reviews: at most 3 grammar points, then characters and words
   /// in turn. They run in small alternating parts: 4 characters, 3 words, 1 grammar point…
-  constructor() {
+  constructor(dueBy = Date.now()) {
     Object.assign(this, { title: 'Mixed review', fill: true, needsStrokes: true, i: 0, sub: null, chars: [], words: [], grammar: [] });
-    const due = mixedDue();
+    const due = mixedDue(dueBy);
     const grammar = due.grammar.slice(0, 3);
     const chars = [], words = [];
     let room = Math.max(Settings.sessionSize - grammar.length, 2);
@@ -631,17 +610,10 @@ class SentencesHome {
     const per = Settings.sentencesPerSession;
     return h('div', { class: 'stack' },
       tiles([[gen.vocab.wordCount, 'Words you know', 'accent'], [Sentences.seenCount, 'Sentences done', '']]),
-      primaryButton(ready ? `Start ${per} tasks` : 'Loading strokes…', () => this.start(gen), !canStart || !ready || !mix.enabled.length),
-      h('p', { class: 'footnote' }, 'Every sentence is new, made from words whose characters you are learning or have learned.'),
+      primaryButton(!ready ? 'Loading strokes…' : mix.enabled.length ? `Start ${per} tasks` : 'Turn on a task type in Settings', () => this.start(gen), !canStart || !ready || !mix.enabled.length),
       !canStart || this.message ? h('div', { class: 'card notice' },
         h('h3', null, Sentences.seenCount === 0 ? 'Not enough words yet' : 'No new sentences left'),
-        h('p', { class: 'muted' }, this.message ?? 'Practise more characters in the Practice tab or on a character’s page. Each word you can read lets the app make more sentences.')) : null,
-      section('Each session mixes', h('div', { class: 'card list' }, TASK_KINDS.map(k =>
-        h('label', { class: 'row', for: `mix-${k}` },
-          h('span', { class: `grow ${mix.get(k) === 0 ? 'muted' : ''}` }, TASK_TITLES[k]),
-          h('select', { id: `mix-${k}`, onchange: e => { mix.set(k, Number(e.target.value)); Settings.sentenceTaskMix = mix.stored; saveSettings(); this.refresh(); } },
-            FREQUENCIES.map((f, i) => h('option', { value: i, selected: mix.get(k) === i }, f)))))),
-      h('p', { class: 'footnote' }, mix.enabled.length ? 'Choose how often each kind of task comes up. Off leaves it out.' : 'Turn at least one kind of task on to start a session.')),
+        h('p', { class: 'muted' }, this.message ?? 'Learn more characters on the Today tab. Each word you can read lets the app make more sentences.')) : null,
       suggestions.length ? section('Learn next for more sentences', h('div', { class: 'card list' }, suggestions.map(item => {
         const hz = HanziData.hanzi(item.character);
         if (!hz) return null;
@@ -649,7 +621,7 @@ class SentencesHome {
           h('span', { class: 'han suggest-char' }, hz.c),
           h('span', { class: 'grow' }, h('span', { class: 'pinyin' }, hz.p), h('span', { class: 'muted small clamp1' }, cap(shortDefinition(hz)))),
           h('span', { class: 'plus num' }, `+${item.count} word${item.count === 1 ? '' : 's'}`), Icons.chevron());
-      })), h('p', { class: 'footnote' }, 'Each of these is the last character you need for that many sentence words.')) : null);
+      }))) : null);
   }
 
   start(gen) {
@@ -913,7 +885,7 @@ class GrammarHome {
             h('span', { class: 'bar' }, h('span', { style: { width: `${(100 * learned) / Math.max(total, 1)}%` } })),
             practised > learned ? h('span', { class: 'muted tiny' }, `${practised - learned} more in progress`) : null),
           Icons.chevron());
-      })), h('p', { class: 'footnote' }, 'Each point has an explanation, examples and practice. Score 80% or more in practice to move a point towards learned; it comes back for review later.')));
+      }))));
   }
 }
 
@@ -938,18 +910,13 @@ class GrammarPointScreen {
       if (prog.due <= Date.now()) review = 'Due for review';
       else { const days = Math.ceil((prog.due - Date.now()) / DAY); review = days <= 1 ? 'Review tomorrow' : `Review in ${days} days`; }
     }
-    const unknown = p.examples.some(ex => hanziIn(ex.zh).some(c => Progress.status(c) === 'new'));
     return h('div', { class: 'stack' },
       h('div', { class: 'meta-row left' }, grammarDot(status), [`HSK ${p.level}`, STATUS_TITLES[status], review].filter(Boolean).join(' · ')),
       h('div', { class: 'pattern', 'aria-label': `Pattern: ${p.pattern}` }, p.pattern),
       h('p', null, p.explanation),
       p.note ? h('p', { class: 'note card' }, Icons.warn(), p.note) : null,
-      section('Examples', p.examples.map(ex => this.example(ex)),
-        unknown ? h('p', { class: 'footnote' }, 'Characters with a dotted line are ones you haven’t learned yet. Tap any character to open it.') : null),
-      primaryButton(HanziData.strokesLoaded ? 'Practise this point' : 'Loading strokes…', () => this.practise(), !HanziData.strokesLoaded),
-      h('p', { class: 'footnote center' }, p.practice
-        ? 'Practice uses new sentences made from characters you know, or the examples above if you don’t know enough yet.'
-        : 'Practice uses the examples above.'));
+      section('Examples', p.examples.map(ex => this.example(ex))),
+      primaryButton(HanziData.strokesLoaded ? 'Practise this point' : 'Loading strokes…', () => this.practise(), !HanziData.strokesLoaded));
   }
 
   example(ex) {
@@ -986,19 +953,29 @@ class SettingsScreen {
 
   set(key, value) { Settings[key] = value; saveSettings(); this.refresh(); }
 
+  /// How often each kind of sentence task comes up; Off leaves it out.
+  taskMixSection() {
+    const mix = new TaskMix(Settings.sentenceTaskMix);
+    return section('Sentence tasks', h('div', { class: 'card list' }, TASK_KINDS.map(k =>
+      h('label', { class: 'row', for: `mix-${k}` },
+        h('span', { class: `grow ${mix.get(k) === 0 ? 'muted' : ''}` }, TASK_TITLES[k]),
+        h('select', { id: `mix-${k}`, onchange: e => { mix.set(k, Number(e.target.value)); this.set('sentenceTaskMix', mix.stored); } },
+          FREQUENCIES.map((f, i) => h('option', { value: i, selected: mix.get(k) === i }, f)))))));
+  }
+
   content() {
     return h('div', { class: 'stack' },
       section('Writing', h('div', { class: 'card list' },
         h('div', { class: 'row col' }, h('span', null, 'Stroke checking'),
           segmented([[0.75, 'Strict'], [1.0, 'Normal'], [1.35, 'Lenient']], Settings.leniency, v => this.set('leniency', v), 'Stroke checking')),
         toggle('Show 米 guide grid', Settings.showGrid, v => this.set('showGrid', v), 'set-grid'),
-        toggle('Vibrate on result', Settings.haptics, v => this.set('haptics', v), 'set-haptics')),
-        h('p', { class: 'footnote' }, 'Your strokes are checked when you tap Next. Strict needs accurate position and shape; Lenient accepts rougher strokes. Stroke order and direction are always checked.')),
+        toggle('Vibrate on result', Settings.haptics, v => this.set('haptics', v), 'set-haptics'))),
       section('Stroke order animation', h('div', { class: 'card list' }, h('div', { class: 'row col' },
         segmented([[0.6, 'Slow'], [1.0, 'Normal'], [1.7, 'Fast']], Settings.animationSpeed, v => this.set('animationSpeed', v), 'Animation speed')))),
       section('Sessions', h('div', { class: 'card list' },
         stepper(Settings.sessionSize, 5, 100, 5, `Up to ${Settings.sessionSize} reviews per session`, v => this.set('sessionSize', v)),
         stepper(Settings.sentencesPerSession, 5, 30, 5, `${Settings.sentencesPerSession} sentence tasks per session`, v => this.set('sentencesPerSession', v)))),
+      this.taskMixSection(),
       section('New characters', h('div', { class: 'card list' },
         stepper(Settings.newPerSession, 0, 20, 1, `${Settings.newPerSession} per session`, v => this.set('newPerSession', v)),
         selectRow('Introduce from', levelChoices(), Settings.newMaxLevel, v => this.set('newMaxLevel', Number(v)), 'new-max-level'))),
@@ -1012,8 +989,7 @@ class SettingsScreen {
           h('p', { class: 'muted small' }, 'Review history for every character, word and grammar point, your streak and practice history, and the list of sentences you’ve seen will be deleted from this browser. This can’t be undone.'),
           h('div', { class: 'actions' }, button('Cancel', () => { this.confirming = false; this.refresh(); }),
             button('Reset', () => { TodayPlan.clear(); Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
-        : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress')),
-        h('p', { class: 'footnote' }, `${Object.keys(Progress.items).length} characters, ${Object.keys(WordProgress.items).length} words and ${Object.keys(Grammar.items).length} grammar points practised; ${Sentences.seenCount} sentences seen.`)),
+        : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress'))),
       section('About', h('div', { class: 'card' },
         h('p', null, `${HanziData.all.length} characters (HSK 1–6), ${Grammar.all.length} grammar points.`),
         h('p', { class: 'muted small' }, 'Stroke data and definitions from the Make Me a Hanzi project (Arphic Public License and LGPL). HSK word lists from complete-hsk-vocabulary (MIT). Sentences are made on your device; nothing is sent anywhere.'))));

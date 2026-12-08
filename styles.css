@@ -621,3 +621,4 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .today-done h2 { margin: 0; font-size: 18px; }
 .today-done .big-mark { width: 48px; height: 48px; }
 .today-done .big-mark .icon { width: 26px; height: 26px; }
+.backup-tip { gap: 10px; }
