@@ -178,7 +178,7 @@ class CharacterDetail {
     const chips = [`HSK ${hz.l}`, `${hz.n} strokes`, hz.r ? `Radical ${hz.r}` : null, STATUS_TITLES[Progress.status(hz.c)]].filter(Boolean);
     return h('div', { class: 'stack' },
       h('div', { class: 'order-wrap' }, data ? StrokeOrderView(data) : loading(HanziData.strokesLoaded ? 'No stroke data for this character' : 'Loading strokes…')),
-      h('div', null, h('p', { class: 'pinyin big' }, hz.p), h('p', null, cap(hz.d) || 'No definition')),
+      h('div', null, h('div', { class: 'py-line' }, h('p', { class: 'pinyin big' }, hz.p), speakButton(hz.c)), h('p', null, cap(hz.d) || 'No definition')),
       h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
       section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
         h('button', { class: `mode-btn ${id}`, disabled: !data, onclick: () => App.push(new PracticeScreen(hz, id)) },
@@ -190,7 +190,7 @@ class CharacterDetail {
       hz.w.length ? section('HSK words', h('div', { class: 'card words' }, hz.w.map(w => h('div', { class: 'word-row' },
         h('span', { class: 'han word' }, w.w),
         h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, cap(w.m))),
-        h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`))))) : null);
+        h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`), speakButton(w.w))))) : null);
   }
 }
 
@@ -327,10 +327,12 @@ class PracticeHome {
     const reviewN = Math.min(due.length, Settings.sessionSize);
     const ready = HanziData.strokesLoaded;
     return h('div', { class: 'stack' },
+      streakRow(),
       tiles([[due.length, 'Due', 'accent'], [newPool.length, 'New left', 'amber'], [learned, 'Learned', 'jade']]),
       h('div', { class: 'actions' },
         primaryButton(!ready ? 'Loading…' : reviewN ? `Review ${reviewN}` : 'Nothing due', () => this.startReview(due), !ready || !reviewN),
         primaryButton(!ready ? 'Loading…' : newCount ? `Learn ${newCount} new` : 'No new to learn', () => this.startLearn(newPool), !ready || !newCount)),
+      mixedReviewButton(ready),
       h('p', { class: 'footnote' }, 'Review writes due characters from memory. Learn traces each new character, then has you write it from memory. Results schedule the next review.'),
       section('New characters', h('div', { class: 'card list' },
         stepper(Settings.newPerSession, 0, 20, 1, `${Settings.newPerSession} per session`, v => { Settings.newPerSession = v; saveSettings(); this.refresh(); }),
@@ -442,6 +444,194 @@ class ReviewSession {
   }
 }
 
+// ---- Streak and history ----
+
+function streakRow() {
+  const streak = StudyLog.streak(), today = StudyLog.total(dayKey());
+  return h('button', { class: 'card streak-row', onclick: () => App.push(new HistoryScreen()) },
+    h('span', { class: `streak-flame${today ? ' lit' : ''}` }, Icons.flame()),
+    h('span', { class: 'grow' }, h('span', { class: 'strong' }, streak ? `${streak}-day streak` : 'No streak yet'),
+      h('span', { class: 'muted small' }, today ? `${today} practised today` : streak ? 'Practise today to keep it going' : 'Practise today to start one')),
+    Icons.chevron());
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ACTIVITY_NAMES = { chars: ['character', 'characters'], words: ['word', 'words'], grammar: ['grammar point', 'grammar points'], sentences: ['sentence', 'sentences'] };
+
+function activityLine(day) {
+  const d = StudyLog.items[day] ?? {};
+  return StudyLog.kinds.filter(k => d[k]).map(k => `${d[k]} ${ACTIVITY_NAMES[k][d[k] === 1 ? 0 : 1]}`).join(' · ');
+}
+
+class HistoryScreen {
+  constructor() { this.title = 'History'; }
+
+  content() {
+    const now = Date.now();
+    return h('div', { class: 'stack' },
+      tiles([[StudyLog.streak(), 'Day streak', 'amber'], [StudyLog.best(), 'Best streak', 'accent'], [StudyLog.daysStudied(), 'Days studied', 'jade']]),
+      section('Last 16 weeks', this.calendar(now)),
+      section('Last 7 days', h('div', { class: 'card list' }, [0, 1, 2, 3, 4, 5, 6].map(i => {
+        const t = addDays(now, -i), day = dayKey(t), dt = new Date(t);
+        const name = i === 0 ? 'Today' : i === 1 ? 'Yesterday' : `${WEEKDAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}`;
+        const line = activityLine(day);
+        return h('div', { class: 'row day-row' }, h('span', { class: 'day-name' }, name), h('span', { class: `grow small ${line ? '' : 'muted'}` }, line || 'No practice'));
+      }))));
+  }
+
+  /// Weeks run left to right, Monday at the top; darker squares mean more practice that day.
+  calendar(now) {
+    const weeks = 16;
+    const today = new Date(now);
+    const monday = addDays(now, -((today.getDay() + 6) % 7));
+    const start = addDays(monday, -7 * (weeks - 1));
+    const level = n => (n === 0 ? 0 : n < 10 ? 1 : n < 30 ? 2 : n < 60 ? 3 : 4);
+    const cols = [], months = [];
+    let lastMonth = -1;
+    for (let w = 0; w < weeks; w++) {
+      const first = new Date(addDays(start, 7 * w));
+      months.push(h('span', { class: 'cal-month' }, first.getMonth() !== lastMonth ? MONTHS[first.getMonth()] : ''));
+      lastMonth = first.getMonth();
+      const cells = [];
+      for (let d = 0; d < 7; d++) {
+        const t = addDays(start, 7 * w + d), day = dayKey(t), n = StudyLog.total(day);
+        const future = t > now && day !== dayKey(now);
+        const dt = new Date(t);
+        cells.push(h('span', {
+          class: `cal-day l${level(n)}${day === dayKey(now) ? ' today' : ''}${future ? ' future' : ''}`,
+          title: `${WEEKDAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}: ${n ? activityLine(day) : 'no practice'}`,
+          'aria-label': `${dt.getDate()} ${MONTHS[dt.getMonth()]}: ${n ? activityLine(day) : 'no practice'}`,
+        }));
+      }
+      cols.push(h('div', { class: 'cal-week' }, cells));
+    }
+    return h('div', { class: 'card calendar' },
+      h('div', { class: 'cal-months' }, months),
+      h('div', { class: 'cal-grid' }, h('div', { class: 'cal-week cal-labels' }, ['M', '', 'W', '', 'F', '', ''].map(l => h('span', { class: 'cal-label' }, l))), cols),
+      h('div', { class: 'cal-legend muted tiny' }, 'Less', [0, 1, 2, 3, 4].map(l => h('span', { class: `cal-day l${l}` })), 'More'));
+  }
+}
+
+// ---- Mixed review: due characters, words and grammar in one session ----
+
+function mixedDue() {
+  const chars = Progress.dueCharacters().filter(c => HanziData.hanzi(c));
+  const words = WordData.loaded ? Words.due() : [];
+  const grammar = Grammar.due();
+  return { chars, words, grammar };
+}
+
+function mixedReviewButton(ready) {
+  const { chars, words, grammar } = mixedDue();
+  const total = chars.length + words.length + grammar.length;
+  if (!ready) return primaryButton('Loading…', null, true);
+  if (!total) return button('Mixed review: nothing due', null, true, 'wide');
+  const parts = [[chars.length, 'character', 'characters'], [words.length, 'word', 'words'], [grammar.length, 'grammar point', 'grammar points']]
+    .filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  return h('button', { class: 'btn two-line wide', onclick: () => App.present(new MixedReview()) },
+    h('span', null, `Mixed review: ${total} due`), h('span', { class: 'sub' }, parts.join(' · ')));
+}
+
+class MixedReview {
+  /// Up to one session's worth of reviews: at most 3 grammar points, then characters and words
+  /// in turn. They run in small alternating parts: 4 characters, 3 words, 1 grammar point…
+  constructor() {
+    Object.assign(this, { title: 'Mixed review', fill: true, needsStrokes: true, i: 0, sub: null, chars: [], words: [], grammar: [] });
+    const due = mixedDue();
+    const grammar = due.grammar.slice(0, 3);
+    const chars = [], words = [];
+    let room = Math.max(Settings.sessionSize - grammar.length, 2);
+    while (room > 0 && (chars.length < due.chars.length || words.length < due.words.length)) {
+      if (chars.length < due.chars.length) { chars.push(due.chars[chars.length]); room--; }
+      if (room > 0 && words.length < due.words.length) { words.push(due.words[words.length]); room--; }
+    }
+    const parts = { chars: [], words: [], grammar: [] };
+    for (let k = 0; k < chars.length; k += 4) parts.chars.push({ kind: 'chars', items: chars.slice(k, k + 4) });
+    for (let k = 0; k < words.length; k += 3) parts.words.push({ kind: 'words', items: words.slice(k, k + 3) });
+    for (const p of grammar) {
+      const tasks = this.grammarTasks(p);
+      if (tasks.length) parts.grammar.push({ kind: 'grammar', point: p, tasks });
+    }
+    this.parts = [];
+    while (parts.chars.length || parts.words.length || parts.grammar.length) {
+      for (const k of ['chars', 'words', 'grammar']) if (parts[k].length) this.parts.push(parts[k].shift());
+    }
+    this.start();
+  }
+
+  grammarTasks(p) {
+    const others = (Grammar.byLevel[p.level] ?? []).filter(x => x.id !== p.id).flatMap(x => x.examples.map(e => e.en));
+    const result = Sentences.grammarTasks(p, new TaskMix(Settings.sentenceTaskMix), Sentences.generator(), others, c => !!HanziData.strokeData(c));
+    return result.tasks.slice(0, 4).map(t => Object.assign(t, { generated: result.generated }));
+  }
+
+  start() {
+    const part = this.parts[this.i];
+    if (!part) { this.sub = null; return; }
+    if (part.kind === 'chars') this.sub = new ReviewSession('Review', part.items.map(c => ({ c, mode: 'recall', graded: true })));
+    else if (part.kind === 'words') this.sub = new WordSession('Review words', { review: part.items });
+    else {
+      const p = part.point;
+      this.sub = new SentenceSession(part.tasks, {
+        countsAsSeen: part.tasks[0].generated,
+        onFinish: results => { const n = results.filter(Boolean).length; Grammar.record(p, n, results.length); this.grammar.push({ p, n, of: results.length }); },
+      });
+    }
+    this.sub.refresh = () => this.refresh();
+  }
+
+  /// [done, total] steps across every part; parts not started yet are estimated.
+  progress() {
+    let done = 0, total = 0;
+    this.parts.forEach((part, k) => {
+      const sub = k === this.i ? this.sub : null;
+      const size = sub ? (part.kind === 'chars' ? sub.queue.length : part.kind === 'words' ? sub.steps.length : sub.tasks.length)
+        : part.kind === 'chars' ? part.items.length : part.kind === 'words' ? part.items.length * 3 : part.tasks.length;
+      total += size;
+      if (k < this.i) done += size;
+      else if (sub) done += sub.index;
+    });
+    return [done, total];
+  }
+
+  partDone() {
+    const s = this.sub, kind = this.parts[this.i].kind;
+    return kind === 'chars' ? !s.item : kind === 'words' ? !s.steps[s.index] : s.index >= s.tasks.length;
+  }
+
+  content() {
+    while (this.sub && this.partDone()) {
+      const kind = this.parts[this.i].kind;
+      if (kind === 'chars') this.chars.push(...this.sub.results);
+      if (kind === 'words') this.words.push(...this.sub.results);
+      this.i++;
+      this.start();
+    }
+    if (!this.sub) return this.summary();
+    const [done, total] = this.progress();
+    const part = this.parts[this.i];
+    const label = part.kind === 'chars' ? 'Characters' : part.kind === 'words' ? 'Words' : `Grammar: ${part.point.title}`;
+    return h('div', { class: 'stack tight mixed' },
+      h('progress', { value: done, max: total }),
+      h('div', { class: 'meta-row' }, h('span', { class: 'mixed-kind' }, label), h('span', { class: 'num' }, `${Math.min(done + 1, total)} / ${total}`)),
+      h('div', { class: 'mixed-part' }, this.sub.content()));
+  }
+
+  summary() {
+    const grade = list => list.map(r => h('span', { class: `han grade-bg-${r.grade}` }, r.c ?? r.w));
+    return h('div', { class: 'summary' },
+      h('div', { class: 'big-mark jade' }, Icons.check()),
+      h('h2', null, 'Session complete'),
+      tiles([[this.chars.length, 'Characters', 'accent'], [this.words.length, 'Words', 'amber'], [this.grammar.length, 'Grammar', 'jade']]),
+      this.chars.length ? h('div', { class: 'result-chars' }, grade(this.chars)) : null,
+      this.words.length ? h('div', { class: 'result-chars words' }, grade(this.words)) : null,
+      this.grammar.length ? h('div', { class: 'card list mixed-grammar' }, this.grammar.map(g =>
+        h('div', { class: 'row' }, h('span', { class: 'grow' }, g.p.title), h('span', { class: `num ${g.n / g.of >= 0.8 ? 'jade' : 'muted'}` }, `${g.n} of ${g.of}`)))) : null,
+      primaryButton('Done', () => App.dismiss()));
+  }
+}
+
 // ---- Sentences ----
 
 class SentencesHome {
@@ -491,7 +681,16 @@ class SentencesHome {
 
 class SentenceSession {
   constructor(tasks, { title = 'Sentences', countsAsSeen = true, onFinish = null } = {}) {
-    Object.assign(this, { tasks, title, countsAsSeen, onFinish, index: 0, results: [], current: null, fill: true });
+    Object.assign(this, { tasks, title, countsAsSeen, onFinish, index: 0, results: [], current: null, fill: true, reviewed: [] });
+  }
+
+  /// A right answer counts as a review for any due word from the Words tab in the sentence.
+  creditWords(sentence) {
+    for (const w of Sentences.learnedWordsIn(sentence)) {
+      if (!WordProgress.isDue(w) || this.reviewed.includes(w)) continue;
+      WordProgress.record(w, 'good', true);
+      this.reviewed.push(w);
+    }
   }
 
   content() {
@@ -507,7 +706,14 @@ class SentenceSession {
   }
 
   question(task) {
-    const done = ok => { this.results.push(ok); this.index++; if (this.index >= this.tasks.length) this.onFinish?.(this.results); this.refresh(); };
+    const done = ok => {
+      this.results.push(ok);
+      StudyLog.log('sentences');
+      if (ok) this.creditWords(task.sentence);
+      this.index++;
+      if (this.index >= this.tasks.length) this.onFinish?.(this.results);
+      this.refresh();
+    };
     const explain = () => App.present(new ExplainScreen(task.sentence));
     switch (task.kind) {
       case 'build': return selectQuestion(task.sentence, task.targets, Math.min(6, Math.max(3, Math.floor(task.targets.length / 2))), done, explain);
@@ -523,6 +729,7 @@ class SentenceSession {
     return h('div', { class: 'summary' },
       h('div', { class: `big-mark ${all ? 'jade' : 'accent'}` }, Icons.check()),
       h('h2', null, `${correct} of ${this.results.length} correct`),
+      this.reviewed.length ? [h('p', { class: 'muted' }, `Words reviewed`), h('div', { class: 'result-chars words' }, this.reviewed.map(w => h('span', { class: 'han grade-bg-good' }, w)))] : null,
       primaryButton('Done', () => App.dismiss()));
   }
 }
@@ -809,11 +1016,11 @@ class SettingsScreen {
       section(null, h('div', { class: 'card list' }, this.confirming
         ? h('div', { class: 'row col' },
           h('p', { class: 'strong' }, 'Reset all progress?'),
-          h('p', { class: 'muted small' }, 'Review history for every character and grammar point, and the list of sentences you’ve seen, will be deleted from this browser. This can’t be undone.'),
+          h('p', { class: 'muted small' }, 'Review history for every character, word and grammar point, your streak and practice history, and the list of sentences you’ve seen will be deleted from this browser. This can’t be undone.'),
           h('div', { class: 'actions' }, button('Cancel', () => { this.confirming = false; this.refresh(); }),
-            button('Reset', () => { Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
+            button('Reset', () => { Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
         : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress')),
-        h('p', { class: 'footnote' }, `${Object.keys(Progress.items).length} characters practised and ${Sentences.seenCount} sentences seen.`)),
+        h('p', { class: 'footnote' }, `${Object.keys(Progress.items).length} characters, ${Object.keys(WordProgress.items).length} words and ${Object.keys(Grammar.items).length} grammar points practised; ${Sentences.seenCount} sentences seen.`)),
       section('About', h('div', { class: 'card' },
         h('p', null, `${HanziData.all.length} characters (HSK 1–6), ${Grammar.all.length} grammar points.`),
         h('p', { class: 'muted small' }, 'Stroke data and definitions from the Make Me a Hanzi project (Arphic Public License and LGPL). HSK word lists from complete-hsk-vocabulary (MIT). Sentences are made on your device; nothing is sent anywhere.'))));
@@ -835,7 +1042,7 @@ class SettingsScreen {
   }
 
   copyBackup() {
-    const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, settings: Settings });
+    const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, activity: StudyLog.items, settings: Settings });
     Storage.set('lastBackup', Date.now());
     const show = () => { this.shownCode = code; this.restoring = false; this.refresh(); document.getElementById('backup-code')?.select(); };
     try { navigator.clipboard.writeText(code).then(() => { toast('Backup code copied'); this.refresh(); }, show); } catch { show(); }
@@ -849,6 +1056,7 @@ class SettingsScreen {
       WordProgress.items = d.words ?? {}; Storage.set('words', WordProgress.items);
       Grammar.items = d.grammar ?? {}; Storage.set('grammar', Grammar.items);
       Sentences.saved = d.seen ?? { count: 0, keys: [] }; Sentences._keys = null; Storage.set('seen', Sentences.saved);
+      StudyLog.items = d.activity ?? null; Storage.set('activity', StudyLog.items); StudyLog.seed();   // older codes: rebuild from dates
       Object.assign(Settings, d.settings ?? {}); saveSettings();
       this.restoring = false; this.refresh(); toast('Progress restored');
     } catch {

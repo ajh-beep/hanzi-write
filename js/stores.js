@@ -107,6 +107,7 @@ const Progress = {
     }
     this.items[c] = p;
     Storage.set(this.key, this.items);
+    StudyLog.log(this.key === 'words' ? 'words' : 'chars', 1, now);
   },
   resetAll() { this.items = {}; Storage.set(this.key, this.items); },
 };
@@ -118,6 +119,52 @@ function gradeFor(mistakes, hints, strokes) {
   return 'again';
 }
 const GRADE_TITLES = { perfect: 'Perfect', good: 'Good', again: 'Keep practising' };
+
+// ---- Daily activity: streaks and history ----
+/// A local calendar day as 'YYYY-MM-DD'.
+function dayKey(t = Date.now()) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function addDays(t, n) { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
+
+/// How much was practised each day: { 'YYYY-MM-DD': { chars, words, grammar, sentences } }.
+const StudyLog = {
+  kinds: ['chars', 'words', 'grammar', 'sentences'],
+  items: Storage.get('activity', null),
+  /// The first time, earlier practice is filled in from each character's and word's last practice date.
+  seed() {
+    if (this.items) return;
+    this.items = {};
+    for (const [kind, key] of [['chars', 'progress'], ['words', 'words']]) {
+      for (const p of Object.values(Storage.get(key, {}))) if (p.lastPracticed) this.add(dayKey(p.lastPracticed), kind, 1);
+    }
+    Storage.set('activity', this.items);
+  },
+  add(day, kind, n) { const d = (this.items[day] ??= {}); d[kind] = (d[kind] ?? 0) + n; },
+  log(kind, n = 1, now = Date.now()) { this.add(dayKey(now), kind, n); Storage.set('activity', this.items); },
+  total(day) { const d = this.items[day]; return d ? this.kinds.reduce((t, k) => t + (d[k] ?? 0), 0) : 0; },
+  /// Days in a row with practice, ending today (or yesterday, until today's practice is done).
+  streak(now = Date.now()) {
+    let t = this.total(dayKey(now)) ? now : addDays(now, -1), n = 0;
+    while (this.total(dayKey(t))) { n++; t = addDays(t, -1); }
+    return n;
+  },
+  best() {
+    let best = 0, run = 0, prev = null;
+    for (const day of Object.keys(this.items).filter(d => this.total(d)).sort()) {
+      const [y, m, dd] = day.split('-').map(Number);
+      const t = new Date(y, m - 1, dd).getTime();
+      run = prev !== null && dayKey(addDays(prev, 1)) === day ? run + 1 : 1;
+      best = Math.max(best, run);
+      prev = t;
+    }
+    return best;
+  },
+  daysStudied() { return Object.keys(this.items).filter(d => this.total(d)).length; },
+  resetAll() { this.items = {}; Storage.set('activity', this.items); },
+};
+StudyLog.seed();
 
 // ---- Grammar ----
 const Grammar = {
@@ -154,6 +201,7 @@ const Grammar = {
     p.due = now + (this.intervals[p.box] ?? 1) * DAY;
     this.items[point.id] = p;
     Storage.set('grammar', this.items);
+    StudyLog.log('grammar', 1, now);
   },
   resetAll() { this.items = {}; Storage.set('grammar', this.items); },
 };
@@ -190,9 +238,28 @@ const Sentences = {
   canMakeSentence(gen) { return gen.generate(1, this.keys, 400).length > 0; },
   makeTasks(count, mix, gen, canWrite) {
     if (!mix.enabled.length) return [];
-    const drafts = gen.generate(count, this.keys);
+    // Up to half the sentences each bring in a different word learned in the Words tab (due ones
+    // first); the rest are picked as usual, so sessions don't repeat the same few words.
+    const made = gen.generate(count * 3, this.keys);
+    const due = d => this.learnedWordsIn(d.sentence).filter(w => WordProgress.isDue(w)).length;
+    const ranked = made.slice().sort((a, b) => due(b) - due(a));
+    const drafts = [], covered = new Set();
+    for (const d of ranked) {
+      if (drafts.length >= Math.ceil(count / 2)) break;
+      const fresh = this.learnedWordsIn(d.sentence).filter(w => !covered.has(w));
+      if (!fresh.length) continue;
+      drafts.push(d);
+      fresh.forEach(w => covered.add(w));
+    }
+    for (const d of made) { if (drafts.length >= count) break; if (!drafts.includes(d)) drafts.push(d); }
+    drafts.splice(0, drafts.length, ...shuffle(drafts));
     const kinds = Sentences.plan(drafts.length, mix);
     return kinds.map((kind, i) => this.task(drafts[i], kind, mix, gen, canWrite));
+  },
+  /// Words from the Words tab that you've learned and that appear in this sentence.
+  learnedWordsIn(sentence) {
+    if (typeof WordProgress === 'undefined') return [];
+    return Object.keys(WordProgress.items).filter(w => WordProgress.items[w].box > 0 && sentence.chinese.includes(w));
   },
   markSeen(sentence) {
     const keys = sentence.keys;
