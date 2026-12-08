@@ -1,6 +1,6 @@
 // Offline support: keeps the app and its data on the device after the first visit.
 // Bump VERSION whenever app files change so phones pick up the new version.
-const VERSION = 'hanzi-write-v30';
+const VERSION = 'hanzi-write-v31';
 const APP = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'favicon.png', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'js/lexicon.js', 'js/generator.js', 'js/patterns.js', 'js/stores.js', 'js/explainer.js', 'js/ui.js', 'js/words.js', 'js/app.js'];
 const DATA = ['data/hanzi_index.json', 'data/words.json', 'data/topics.json', 'data/grammar.json', 'data/hanzi_strokes.json'];

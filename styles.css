@@ -86,6 +86,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .bar-right { display: flex; justify-content: flex-end; }
 .icon-btn { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; display: grid; place-items: center; color: var(--accent); }
 .icon-btn:active { background: var(--accent-soft); }
+.han-btn { font-family: var(--font-han); font-size: 22px; font-weight: 600; line-height: 1; }
 .text-btn { border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 16px; padding: 8px 6px; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .content {
@@ -93,7 +94,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .tabbar {
-  display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); background: var(--surface);
+  display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--surface);
   padding-bottom: var(--sab-flow);
 }
 .tabbar button {

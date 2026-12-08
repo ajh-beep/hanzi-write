@@ -11,13 +11,13 @@ const STATUS_TITLES = { new: 'New', learning: 'Learning', known: 'Known', master
 // ---- Navigation ----
 
 const App = {
-  tab: 'chars',
+  tab: 'practice',
   stacks: null,
   modals: [],
 
   init(root) {
     this.stacks = {
-      chars: [new CharactersScreen()], words: [new WordsHome()], practice: [new PracticeHome()],
+      words: [new WordsHome()], practice: [new PracticeHome()],
       sentences: [new SentencesHome()], grammar: [new GrammarHome()],
     };
     this.main = h('div', { class: 'main' });
@@ -32,7 +32,7 @@ const App = {
   get top() { return this.stack[this.stack.length - 1]; },
 
   renderTabs() {
-    const tabs = [['chars', '字', 'Characters'], ['words', '词', 'Words'], ['practice', '写', 'Practice'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
+    const tabs = [['words', '词', 'Words'], ['practice', '写', 'Practice'], ['sentences', '句', 'Sentences'], ['grammar', '法', 'Grammar']];
     setKids(this.tabbar, ...tabs.map(([id, glyph, label]) => h('button', {
       class: id === this.tab ? 'on' : '', 'aria-current': id === this.tab ? 'page' : null,
       onclick: () => this.selectTab(id),
@@ -48,6 +48,8 @@ const App = {
   },
 
   push(screen) { this.top.saveScroll?.(); this.stack.push(screen); this.render(); },
+  /// The character list opens from the 字 button at the top right of each tab, keeping its search and level.
+  openCharacters() { this.push(this.characters ??= new CharactersScreen()); },
   pop() { if (this.stack.length > 1) { this.stack.pop(); this.render(); } },
 
   render() {
@@ -94,7 +96,8 @@ function mountScreen(screen, lead) {
   body.append(inner);
   const fill = () => {
     title.textContent = screen.title;
-    setKids(rightBox, screen.right?.() ?? '');
+    setKids(rightBox, screen.right?.() ?? (lead === 'settings'
+      ? h('button', { class: 'icon-btn han-btn', 'aria-label': 'Characters', onclick: () => App.openCharacters() }, '字') : ''));
     setKids(inner, screen.content());
   };
   screen.refresh = () => { const y = body.scrollTop; fill(); body.scrollTop = y; };
@@ -135,7 +138,7 @@ class CharactersScreen {
       oninput: e => { this.query = e.target.value; this.fillResults(results); },
     });
     this.fillResults(results);
-    return h('div', null, homeScreenTip(() => this.refresh()), h('div', { class: 'search-wrap' }, Icons.search(), input), results);
+    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), results);
   }
 
   fillResults(box) {
@@ -323,6 +326,7 @@ class PracticeHome {
     const reviewN = Math.min(due.length, Settings.sessionSize);
     const ready = HanziData.strokesLoaded;
     return h('div', { class: 'stack' },
+      homeScreenTip(() => this.refresh()),
       streakRow(),
       tiles([[due.length, 'Due', 'accent'], [newPool.length, 'New left', 'amber'], [learned, 'Learned', 'jade']]),
       h('div', { class: 'actions' },
