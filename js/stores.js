@@ -74,10 +74,76 @@ const shortDefinition = h => h.d.split(';').slice(0, 2).map(x => x.trim()).join(
 /// Meanings are stored lowercase; capitalise the first letter for display.
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
-// ---- Character progress (Leitner boxes 0–7) ----
+// ---- Memory model ----
+/// Each item keeps an estimate of how long it stays remembered (stability, in days) and how hard
+/// it is for you (difficulty, 1–10), updated after every graded review. The next review comes
+/// when the chance of still remembering it drops to 90%. The update rules and starting values are
+/// the FSRS-4.5 defaults (open-spaced-repetition); a perfect answer counts as Good, a small slip
+/// as Hard and a miss as Again.
+const Memory = {
+  w: [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755],
+  retention: 0.9,
+  /// An item missed this many times after a gap, and still not well remembered, is a trouble spot.
+  leechLapses: 4,
+  ratings: { again: 1, good: 2, perfect: 3 },
+  clamp: (x, lo, hi) => Math.min(hi, Math.max(lo, x)),
+  initialDifficulty(g) { return this.clamp(this.w[4] - (g - 3) * this.w[5], 1, 10); },
+  /// The chance of remembering an item `t` days after its last review.
+  recall(t, s) { return Math.pow(1 + (19 / 81) * t / s, -0.5); },
+  /// Days until recall falls to the target (with a 90% target this equals the stability).
+  interval(s) { return s * (Math.pow(this.retention, -2) - 1) * 81 / 19; },
+  /// Items reviewed before this model existed start from their old box and success rate.
+  seed(p, oldIntervals, successRate) {
+    if (p.s || !(p.box > 0) || p.reviews === 0) return;
+    const days = oldIntervals[p.box] ?? 1;
+    p.s = days;
+    p.d = this.clamp(4 + 4 * (1 - successRate), 1, 10);
+    p.lastReview = p.lastPracticed ?? (p.due ? p.due - days * DAY : null);
+  },
+  /// Updates stability and difficulty for a review graded 1 (Again), 2 (Hard) or 3 (Good).
+  review(p, g, now = Date.now()) {
+    const w = this.w;
+    if (!p.s) {
+      p.s = w[g - 1];
+      p.d = this.initialDifficulty(g);
+    } else {
+      const t = Math.max(0, (now - (p.lastReview ?? now)) / DAY);
+      const r = this.recall(t, p.s);
+      if (g === 1) {
+        if (t >= 0.5) p.lapses = (p.lapses ?? 0) + 1;
+        p.s = Math.min(p.s, w[11] * Math.pow(p.d, -w[12]) * (Math.pow(p.s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r)));
+      } else {
+        const hard = g === 2 ? w[15] : 1;
+        p.s *= 1 + Math.exp(w[8]) * (11 - p.d) * Math.pow(p.s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1) * hard;
+      }
+      const d = p.d - w[6] * (g - 3);
+      p.d = this.clamp(w[7] * this.initialDifficulty(3) + (1 - w[7]) * d, 1, 10);
+    }
+    p.s = this.clamp(p.s, 0.1, 3650);
+    p.lastReview = now;
+  },
+  /// When the next review is due after a successful answer: whole days, spread a little so items
+  /// learned together don't all come back on the same day.
+  nextDue(p, now = Date.now()) {
+    let days = Math.max(1, Math.round(this.interval(p.s)));
+    if (days >= 4) days = Math.round(days * (0.95 + Math.random() * 0.1));
+    return now + Math.min(days, 1095) * DAY;
+  },
+  /// A box from stability, so "learning / known / mastered" keep their meaning.
+  boxFor(s, max = 7) {
+    const limits = [2, 5, 10, 21, 45, 90];
+    let box = 1;
+    while (box - 1 < limits.length && s >= limits[box - 1]) box++;
+    return Math.min(box, max);
+  },
+  isLeech(p) { return !!p && (p.lapses ?? 0) >= this.leechLapses && (p.s ?? 0) < 21; },
+};
+
+// ---- Character progress ----
 const Progress = {
   key: 'progress',
   items: Storage.get('progress', {}),
+  /// The fixed intervals used before the memory model; only for starting old items off.
   intervals: { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30, 6: 60, 7: 120 },
   get(c) { return this.items[c]; },
   status(c) {
@@ -91,17 +157,23 @@ const Progress = {
   dueCharacters(now = Date.now()) {
     return Object.entries(this.items).filter(([, p]) => p.box > 0 && p.due <= now).sort((a, b) => a[1].due - b[1].due).map(([c]) => c);
   },
+  /// Items you keep forgetting, most often missed first.
+  leeches() {
+    return Object.entries(this.items).filter(([, p]) => Memory.isLeech(p)).sort((a, b) => b[1].lapses - a[1].lapses).map(([c]) => c);
+  },
   record(c, grade, graded, now = Date.now()) {
     const p = this.items[c] ?? { box: 0, due: 0, reviews: 0, perfectCount: 0, practiceCount: 0, lastPracticed: null, lastGrade: null };
+    Memory.seed(p, this.intervals, (p.perfectCount ?? 0) / Math.max(p.reviews ?? 1, 1));
     p.practiceCount += 1;
     p.lastPracticed = now;
-    const days = box => (this.intervals[box] ?? 1) * DAY;
     if (graded) {
       p.reviews += 1;
       p.lastGrade = grade;
-      if (grade === 'perfect') { p.perfectCount += 1; p.box = Math.min(p.box + 1, 7); p.due = now + days(p.box); }
-      else if (grade === 'good') { p.box = Math.min(p.box + 1, 7); p.due = now + days(p.box) * 0.6; }   // up a box, sooner than Perfect
-      else { p.box = 1; p.due = now + 10 * 60 * 1000; }
+      if (grade === 'perfect') p.perfectCount += 1;
+      const g = Memory.ratings[grade] ?? 1;
+      Memory.review(p, g, now);
+      if (g === 1) { p.box = 1; p.due = now + 10 * 60 * 1000; }   // try again later in the session or day
+      else { p.box = Memory.boxFor(p.s); p.due = Memory.nextDue(p, now); }
     } else if (p.box === 0) {
       p.box = 1; p.due = now;
     }
@@ -130,7 +202,7 @@ function addDays(t, n) { const d = new Date(t); d.setDate(d.getDate() + n); retu
 
 /// How much was practised each day: { 'YYYY-MM-DD': { chars, words, grammar, sentences } }.
 const StudyLog = {
-  kinds: ['chars', 'words', 'grammar', 'sentences'],
+  kinds: ['chars', 'words', 'grammar', 'sentences', 'listening', 'reading'],
   items: Storage.get('activity', null),
   /// The first time, earlier practice is filled in from each character's and word's last practice date.
   seed() {
@@ -195,10 +267,14 @@ const Grammar = {
     if (total <= 0) return;
     const p = this.items[point.id] ?? { box: 0, due: 0, practiceCount: 0, lastScore: null };
     const score = correct / total;
+    Memory.seed(p, this.intervals, p.lastScore ?? 0.5);
     p.practiceCount += 1;
     p.lastScore = score;
-    p.box = score >= 0.8 ? Math.min(p.box + 1, 5) : 1;
-    p.due = now + (this.intervals[p.box] ?? 1) * DAY;
+    // Every answer right counts as Good, 80% or more as Hard, less as Again.
+    const g = score >= 1 ? 3 : score >= 0.8 ? 2 : 1;
+    Memory.review(p, g, now);
+    p.box = g === 1 ? 1 : Memory.boxFor(p.s, 5);
+    p.due = g === 1 ? now + DAY : Memory.nextDue(p, now);
     this.items[point.id] = p;
     Storage.set('grammar', this.items);
     StudyLog.log('grammar', 1, now);
@@ -207,11 +283,14 @@ const Grammar = {
 };
 
 // ---- Sentence tasks ----
-const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning'];
+const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning', 'listen', 'listenMeaning'];
 const TASK_TITLES = {
   build: 'Build the sentence', write: 'Write the sentence', chooseMissing: 'Choose the missing character',
   writeMissing: 'Write the missing character', meaning: 'Choose the meaning',
+  listen: 'Listen and build', listenMeaning: 'Listen and choose the meaning',
 };
+const LISTEN_KINDS = ['listen', 'listenMeaning'];
+const canSpeak = () => typeof speakable === 'function' && speakable();
 const FREQUENCIES = ['Off', 'Less', 'Normal', 'More'];
 const FREQ_WEIGHTS = [0, 1, 3, 6];
 
@@ -340,7 +419,7 @@ const Sentences = {
     return kinds;
   },
   task(draft, kind, mix, gen, canWrite, focus = []) {
-    const order = [kind].concat(['writeMissing', 'chooseMissing', 'build', 'meaning', 'write'].filter(k => k !== kind && mix.get(k) !== 0));
+    const order = [kind].concat(['writeMissing', 'chooseMissing', 'build', 'meaning', 'listen', 'listenMeaning', 'write'].filter(k => k !== kind && mix.get(k) !== 0));
     for (const k of order) {
       const t = this.make(k, draft, gen, canWrite, focus);
       if (t) return t;
@@ -361,11 +440,15 @@ const Sentences = {
       }
       case 'chooseMissing':
         return candidates.length ? { sentence: s, kind, targets: [candidates[randInt(candidates.length)]] } : null;
-      case 'meaning': {
+      case 'meaning': case 'listenMeaning': {
+        if (kind === 'listenMeaning' && !canSpeak()) return null;
         const wrong = gen.wrongMeanings(draft, 3);
         if (wrong.length < 2) return null;
         return { sentence: s, kind, targets: [], choices: shuffle(wrong.concat([s.english])) };
       }
+      case 'listen':
+        if (!canSpeak() || hz.length > 12) return null;
+        return { sentence: s, kind, targets: all };
     }
     return null;
   },

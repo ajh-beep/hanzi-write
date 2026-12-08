@@ -321,8 +321,21 @@ class PracticeHome {
 
   content() {
     const ready = HanziData.strokesLoaded;
+    const chars = Progress.leeches(), words = WordProgress.leeches();
     return h('div', { class: 'stack' },
       mixedReviewButton(ready),
+      chars.length || words.length ? section('Trouble spots', h('div', { class: 'card list' },
+        chars.length ? h('button', { class: 'row', disabled: !ready, onclick: () => startTroubleChars(chars) },
+          h('span', { class: 'grow' }, h('span', { class: 'strong block' }, `${chars.length} character${chars.length === 1 ? '' : 's'} you keep missing`),
+            h('span', { class: 'han muted' }, chars.slice(0, 10).join(' '))), Icons.play()) : null,
+        words.length ? h('button', { class: 'row', onclick: () => startReview('Trouble spots', words.map(w => WordData.word(w)).filter(Boolean)) },
+          h('span', { class: 'grow' }, h('span', { class: 'strong block' }, `${words.length} word${words.length === 1 ? '' : 's'} you keep missing`),
+            h('span', { class: 'han muted' }, words.slice(0, 6).join(' '))), Icons.play()) : null)) : null,
+      section('Listening and reading', h('div', { class: 'card list' },
+        h('button', { class: 'row', disabled: !Tones.canDrill(), onclick: () => App.present(new ToneDrill(Tones.pick(10))) },
+          h('span', { class: 'grow' }, h('span', { class: 'strong block' }, 'Tone drill'), h('span', { class: 'muted small' }, Tones.canDrill() ? 'Hear 10 words and pick their tones' : 'Learn a few more words first')), Icons.play()),
+        h('button', { class: 'row', onclick: () => this.startReading() },
+          h('span', { class: 'grow' }, h('span', { class: 'strong block' }, 'Short reading'), h('span', { class: 'muted small' }, 'A passage in words you know')), Icons.play()))),
       section('Quick drill', h('div', { class: 'card list' }, HanziData.levels.map(l => {
         const chars = HanziData.byLevel[l] ?? [];
         const n = chars.filter(c => Progress.status(c.c) !== 'new').length;
@@ -333,11 +346,35 @@ class PracticeHome {
       }))));
   }
 
+  startReading() {
+    const reading = Readings.make(Sentences.generator());
+    if (!reading) { toast('Not enough new sentences for a passage yet. Learn a few more characters first.'); return; }
+    App.present(new ReadingSession(reading));
+  }
+
   startDrill(level) {
     const picks = shuffle(HanziData.byLevel[level] ?? []).slice(0, 10);
     const items = picks.map(hz => (Progress.status(hz.c) === 'new' ? { c: hz.c, mode: 'guided', graded: false } : { c: hz.c, mode: 'recall', graded: true }));
     if (items.length) App.present(new ReviewSession(`HSK ${level} drill`, items));
   }
+}
+
+/// Characters you keep forgetting: trace each one first, then write them all from memory.
+function startTroubleChars(chars) {
+  const list = chars.slice(0, 8);
+  App.present(new ReviewSession('Trouble spots', list.map(c => ({ c, mode: 'trace', graded: false, label: 'Trace it first' }))
+    .concat(shuffle(list).map(c => ({ c, mode: 'recall', graded: true })))));
+}
+
+/// On Today once everything's done: practise the items you keep missing, if there are any.
+function troubleButton() {
+  const chars = Progress.leeches(), words = WordProgress.leeches();
+  const n = chars.length + words.length;
+  if (!n) return null;
+  return button(`Trouble spots (${n})`, () => {
+    if (chars.length) startTroubleChars(chars);
+    else startReview('Trouble spots', words.map(w => WordData.word(w)).filter(Boolean));
+  });
 }
 
 /// A run of writing prompts: due reviews, new characters, or a drill.
@@ -383,7 +420,7 @@ class ReviewSession {
       h('progress', { value: this.index, max: this.queue.length }),
       h('div', { class: 'meta-row' }, h('span', null, this.retryStage === 'trace' ? 'Learn the strokes: trace it'
           : this.retryStage === 'recall' ? 'Now write it from memory'
-            : item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points'),
+            : item.label ?? (item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points')),
         h('span', { class: 'num' }, `${this.index + 1} / ${this.queue.length}`)),
       characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked),
       this.session ? writingArea(this.session, {
@@ -420,7 +457,7 @@ class ReviewSession {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const ACTIVITY_NAMES = { chars: ['character', 'characters'], words: ['word', 'words'], grammar: ['grammar point', 'grammar points'], sentences: ['sentence', 'sentences'] };
+const ACTIVITY_NAMES = { chars: ['character', 'characters'], words: ['word', 'words'], grammar: ['grammar point', 'grammar points'], sentences: ['sentence', 'sentences'], listening: ['listening task', 'listening tasks'], reading: ['reading', 'readings'] };
 
 function activityLine(day) {
   const d = StudyLog.items[day] ?? {};
@@ -658,14 +695,14 @@ class SentenceSession {
     return h('div', { class: 'stack tight session' },
       h('progress', { value: this.index, max: this.tasks.length }),
       h('div', { class: 'meta-row' }, h('span', null, TASK_TITLES[task.kind]), h('span', { class: 'num' }, `${this.index + 1} / ${this.tasks.length}`)),
-      task.kind !== 'meaning' ? h('p', { class: 'english' }, task.sentence.english) : null,
+      task.kind !== 'meaning' && !LISTEN_KINDS.includes(task.kind) ? h('p', { class: 'english' }, task.sentence.english) : null,
       this.current.el);
   }
 
   question(task) {
     const done = ok => {
       this.results.push(ok);
-      StudyLog.log('sentences');
+      StudyLog.log(LISTEN_KINDS.includes(task.kind) ? 'listening' : 'sentences');
       if (ok) this.creditWords(task.sentence);
       this.index++;
       if (this.index >= this.tasks.length) this.onFinish?.(this.results);
@@ -676,6 +713,8 @@ class SentenceSession {
       case 'build': return selectQuestion(task.sentence, task.targets, Math.min(6, Math.max(3, Math.floor(task.targets.length / 2))), done, explain);
       case 'chooseMissing': return selectQuestion(task.sentence, task.targets, 3, done, explain);
       case 'write': case 'writeMissing': return writeQuestion(task.sentence, task.targets, done, explain);
+      case 'listen': return listenQuestion(task.sentence, task.targets, done, explain);
+      case 'listenMeaning': return meaningQuestion(task.sentence, task.choices, done, explain, { listen: true });
       default: return meaningQuestion(task.sentence, task.choices, done, explain);
     }
   }
@@ -723,7 +762,7 @@ function explainButton(onExplain) { return h('button', { class: 'btn', onclick: 
 const sameArray = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /// Fill the target slots by tapping character tiles in order.
-function selectQuestion(sentence, targets, distractors, onFinish, onExplain) {
+function selectQuestion(sentence, targets, distractors, onFinish, onExplain, { onChecked = null } = {}) {
   const hz = sentence.hanzi;
   const needed = targets.map(i => hz[i]);
   const avoid = new Set(hz);
@@ -769,7 +808,7 @@ function selectQuestion(sentence, targets, distractors, onFinish, onExplain) {
       h('div', { class: 'actions' }, checked
         ? [explainButton(onExplain), primaryButton('Continue', () => onFinish(isCorrect()))]
         : [button('Clear', () => { chosen = []; render(); }, !chosen.length),
-          primaryButton('Check', () => { checked = true; haptic(isCorrect()); render(); }, chosen.length < targets.length)]));
+          primaryButton('Check', () => { checked = true; haptic(isCorrect()); onChecked?.(isCorrect()); render(); }, chosen.length < targets.length)]));
   };
   render();
   return root;
@@ -811,14 +850,33 @@ function writeQuestion(sentence, targets, onFinish, onExplain) {
   return root;
 }
 
-/// Read the Chinese sentence and pick its English meaning.
-function meaningQuestion(sentence, choices, onFinish, onExplain) {
+/// Play and Slower buttons for a listening task. Plays once straight away.
+function listenBar(text, { vary = true } = {}) {
+  if (!speakable()) return null;
+  speak(text, { vary });
+  return h('div', { class: 'listen-bar' },
+    h('button', { class: 'btn listen-play', onclick: () => speak(text, { vary }) }, Icons.sound(), 'Play again'),
+    h('button', { class: 'btn', onclick: () => speak(text, { rate: 0.55 }) }, 'Slower'));
+}
+
+/// Hear a sentence and build it from character tiles. The English shows once it's checked.
+function listenQuestion(sentence, targets, onFinish, onExplain) {
+  const english = h('p', { class: 'english listen-en' });
+  const bar = listenBar(sentence.chinese);
+  const q = selectQuestion(sentence, targets, Math.min(6, Math.max(3, Math.floor(targets.length / 2))), onFinish, onExplain,
+    { onChecked: () => { english.textContent = sentence.english; } });
+  return h('div', { class: 'question' }, bar, english, q);
+}
+
+/// Read (or hear) the Chinese sentence and pick its English meaning.
+function meaningQuestion(sentence, choices, onFinish, onExplain, { listen = false } = {}) {
   let picked = null;
   const root = h('div', { class: 'question' });
+  const bar = listen ? listenBar(sentence.chinese) : null;
   const render = () => {
     const ok = picked === sentence.english;
-    setKids(root, 
-      h('p', { class: 'han read-zh' }, sentence.chinese),
+    setKids(root, bar,
+      !listen || picked ? h('p', { class: 'han read-zh' }, sentence.chinese) : null,
       h('div', { class: 'choices' }, choices.map(c => {
         let cls = 'choice';
         if (picked) cls += c === sentence.english ? ' right' : c === picked ? ' wrong' : ' faded';
@@ -986,9 +1044,9 @@ class SettingsScreen {
       section(null, h('div', { class: 'card list' }, this.confirming
         ? h('div', { class: 'row col' },
           h('p', { class: 'strong' }, 'Reset all progress?'),
-          h('p', { class: 'muted small' }, 'Review history for every character, word and grammar point, your streak and practice history, and the list of sentences you’ve seen will be deleted from this browser. This can’t be undone.'),
+          h('p', { class: 'muted small' }, 'Review history for every character, word and grammar point, your tone drill results, your streak and practice history, and the list of sentences you’ve seen will be deleted from this browser. This can’t be undone.'),
           h('div', { class: 'actions' }, button('Cancel', () => { this.confirming = false; this.refresh(); }),
-            button('Reset', () => { TodayPlan.clear(); Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
+            button('Reset', () => { TodayPlan.clear(); Tones.resetAll(); Progress.resetAll(); WordProgress.resetAll(); Sentences.resetSeen(); Grammar.resetAll(); StudyLog.resetAll(); this.confirming = false; this.refresh(); toast('Progress reset'); }, false, 'danger')))
         : h('button', { class: 'row danger-text', onclick: () => { this.confirming = true; this.refresh(); } }, 'Reset all progress'))),
       section('About', h('div', { class: 'card' },
         h('p', null, `${HanziData.all.length} characters (HSK 1–6), ${Grammar.all.length} grammar points.`),
@@ -1011,7 +1069,7 @@ class SettingsScreen {
   }
 
   copyBackup() {
-    const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, activity: StudyLog.items, settings: Settings });
+    const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, activity: StudyLog.items, tones: Tones.stats, settings: Settings });
     Storage.set('lastBackup', Date.now());
     const show = () => { this.shownCode = code; this.restoring = false; this.refresh(); document.getElementById('backup-code')?.select(); };
     try { navigator.clipboard.writeText(code).then(() => { toast('Backup code copied'); this.refresh(); }, show); } catch { show(); }
@@ -1026,6 +1084,7 @@ class SettingsScreen {
       Grammar.items = d.grammar ?? {}; Storage.set('grammar', Grammar.items);
       Sentences.saved = d.seen ?? { count: 0, keys: [] }; Sentences._keys = null; Storage.set('seen', Sentences.saved);
       StudyLog.items = d.activity ?? null; Storage.set('activity', StudyLog.items); StudyLog.seed();   // older codes: rebuild from dates
+      Tones.stats = d.tones ?? {}; Storage.set('tones', Tones.stats);
       Object.assign(Settings, d.settings ?? {}); saveSettings();
       this.restoring = false; this.refresh(); toast('Progress restored');
     } catch {
