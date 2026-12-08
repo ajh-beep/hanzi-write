@@ -100,7 +100,7 @@ const Progress = {
       p.reviews += 1;
       p.lastGrade = grade;
       if (grade === 'perfect') { p.perfectCount += 1; p.box = Math.min(p.box + 1, 7); p.due = now + days(p.box); }
-      else if (grade === 'good') { p.box = Math.max(p.box, 1); p.due = now + days(p.box) * 0.6; }
+      else if (grade === 'good') { p.box = Math.min(p.box + 1, 7); p.due = now + days(p.box) * 0.6; }   // up a box, sooner than Perfect
       else { p.box = 1; p.due = now + 10 * 60 * 1000; }
     } else if (p.box === 0) {
       p.box = 1; p.due = now;

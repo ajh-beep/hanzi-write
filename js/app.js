@@ -137,7 +137,7 @@ class CharactersScreen {
     this.fillResults(results);
     const order = segmented([['common', 'Most common first'], ['strokes', 'Fewest strokes first']], Settings.charOrder,
       v => { Settings.charOrder = v; saveSettings(); this.refresh(); }, 'Order');
-    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), h('div', { class: 'order-pick' }, order), results);
+    return h('div', null, homeScreenTip(() => this.refresh()), h('div', { class: 'search-wrap' }, Icons.search(), input), h('div', { class: 'order-pick' }, order), results);
   }
 
   fillResults(box) {
@@ -192,6 +192,32 @@ class CharacterDetail {
         h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, cap(w.m))),
         h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`))))) : null);
   }
+}
+
+/// iPhone Safari clears a website's saved data after 7 days without a visit, unless the site is on
+/// the Home Screen. Shown once on the GitHub Pages copy in iPhone/iPad Safari, until dismissed.
+function homeScreenTip(onDismiss) {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (!window.HANZI_STANDALONE || !ios || installed || Storage.get('homeTipDone', false)) return null;
+  const hasProgress = Object.keys(Progress.items).length > 0 || Object.keys(WordProgress.items).length > 0;
+  const done = () => { Storage.set('homeTipDone', true); onDismiss(); };
+  return h('div', { class: 'card notice home-tip' },
+    h('h3', null, 'Add Hanzi Write to your Home Screen'),
+    h('p', { class: 'muted' }, 'Safari deletes a website’s saved progress if it goes a week without a visit. On the Home Screen it’s kept. Tap Share, then Add to Home Screen.'),
+    hasProgress ? h('p', { class: 'muted' }, 'The Home Screen app starts with its own empty progress, so copy a backup code first and restore it there.') : null,
+    h('div', { class: 'actions' },
+      hasProgress ? button('Back up', () => App.present(new SettingsScreen())) : null,
+      button('Got it', done)));
+}
+
+function timeAgo(ts) {
+  const days = Math.floor((Date.now() - ts) / DAY);
+  if (days < 1) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
+  return `${Math.floor(days / 30)} months ago`;
 }
 
 function relativeTime(ts) {
@@ -797,7 +823,8 @@ class SettingsScreen {
     const box = h('textarea', { class: 'backup', id: 'backup-text', rows: 4, placeholder: 'Paste a backup code here', 'aria-label': 'Backup code' });
     return section('Your progress', h('div', { class: 'card list' },
       h('p', { class: 'row muted small' }, 'Progress is saved in this browser only. Copy a backup code to move it to another phone or browser.'),
-      h('button', { class: 'row link-row', onclick: () => this.copyBackup() }, 'Copy backup code'),
+      h('button', { class: 'row link-row split', onclick: () => this.copyBackup() }, h('span', null, 'Copy backup code'),
+        h('span', { class: 'muted small' }, Storage.get('lastBackup', null) ? `Last backup ${timeAgo(Storage.get('lastBackup'))}` : 'Never backed up')),
       this.shownCode ? h('div', { class: 'row col' }, h('p', { class: 'small' }, 'Copy this code and keep it somewhere safe:'),
         h('textarea', { class: 'backup', id: 'backup-code', rows: 4, readonly: true, onfocus: e => e.target.select() }, this.shownCode)) : null,
       this.restoring
@@ -809,8 +836,9 @@ class SettingsScreen {
 
   copyBackup() {
     const code = JSON.stringify({ v: 1, progress: Progress.items, words: WordProgress.items, grammar: Grammar.items, seen: Sentences.saved, settings: Settings });
+    Storage.set('lastBackup', Date.now());
     const show = () => { this.shownCode = code; this.restoring = false; this.refresh(); document.getElementById('backup-code')?.select(); };
-    try { navigator.clipboard.writeText(code).then(() => toast('Backup code copied'), show); } catch { show(); }
+    try { navigator.clipboard.writeText(code).then(() => { toast('Backup code copied'); this.refresh(); }, show); } catch { show(); }
   }
 
   restore(text) {
@@ -842,6 +870,8 @@ async function boot() {
   }
   App.init(root);
   HanziData.loadStrokes('').then(() => App.strokesReady()).catch(() => toast('Stroke data could not be loaded. Reload to try again.'));
+  // Ask the browser not to clear saved progress when storage runs low or the site goes unused.
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* not supported */ }
   if ('serviceWorker' in navigator && window.HANZI_STANDALONE) {
     navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ });
   }

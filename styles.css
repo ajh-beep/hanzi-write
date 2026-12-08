@@ -146,6 +146,10 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 button.row:active { background: var(--sunk); }
 .row.col { flex-direction: column; align-items: stretch; gap: 10px; }
 .link-row { color: var(--accent); font-weight: 500; }
+.link-row.split { justify-content: space-between; gap: 12px; }
+.link-row.split .muted { font-weight: 400; }
+.home-tip { margin-bottom: 14px; }
+.home-tip .actions { margin-top: 4px; }
 .danger-text { color: var(--cinnabar); font-weight: 500; }
 .btn {
   min-height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
