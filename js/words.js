@@ -556,6 +556,15 @@ function markWord(zh, word, cls = 'hl') {
   return [zh.slice(0, at), h('span', { class: cls }, word), zh.slice(at + word.length)];
 }
 
+/// A step's prompt that opens the word's page over the session. The page shows the answer, so
+/// opening it before answering calls `onPeek` (that step then counts as missed).
+function wordPromptLink(word, kids, answered = () => true, onPeek = null) {
+  return h('button', {
+    class: 'prompt-link', 'aria-label': answered() ? `Open the page for ${word.w}` : 'Look up this word',
+    onclick: () => { if (!answered()) onPeek?.(); App.present(new WordDetail(word, { sheet: true })); },
+  }, kids, Icons.chevron());
+}
+
 /// A flashcard: the word on the front; tap to flip it over to the meaning and pinyin.
 function meetStep(item, onNext) {
   const w = item.word;
@@ -573,6 +582,8 @@ function meetStep(item, onNext) {
       h('span', { class: 'flash-meaning' }, cap(w.m)),
       h('span', { class: 'word-py-row flash-py' }, h('span', { class: 'word-py' }, w.p), speakBtn))));
   const next = primaryButton('Show meaning', () => (flipped ? onNext() : flip()));
+  const page = button('Word page', () => App.present(new WordDetail(w, { sheet: true })));
+  page.style.display = 'none';
   function flip() {
     flipped = !flipped;
     card.classList.toggle('flipped', flipped);
@@ -581,6 +592,7 @@ function meetStep(item, onNext) {
     card.querySelector('.front').setAttribute('aria-hidden', String(flipped));
     card.querySelector('.back').setAttribute('aria-hidden', String(!flipped));
     next.textContent = 'Got it';
+    page.style.display = '';
   }
   // The meaning starts as big as the hanzi on the front and shrinks only until it fits: no word is
   // split, and it stays clear of the pinyin in the bottom quarter.
@@ -602,17 +614,17 @@ function meetStep(item, onNext) {
         h('span', { class: 'tiny muted strong' }, 'Example'),
         h('span', { class: 'han example-zh' }, markWord(item.example.zh, w.w)),
         h('span', { class: 'muted small' }, item.example.en)) : null,
-      next));
+      h('div', { class: 'actions' }, page, next)));
 }
 
 /// See the word, pick its meaning.
 function recogniseStep(item, onDone) {
   const w = item.word;
   const options = shuffle([w, ...item.others]);
-  let picked = null;
+  let picked = null, peeked = false;
   const root = h('div', { class: 'word-step' });
   const render = () => setKids(root,
-    h('div', { class: 'word-hero' }, h('span', { class: 'han word-big' }, w.w)),
+    wordPromptLink(w, h('div', { class: 'word-hero' }, h('span', { class: 'han word-big' }, w.w)), () => !!picked, () => { peeked = true; }),
     h('div', { class: 'choices' }, options.map(x => {
       let cls = 'choice';
       if (picked) cls += x === w ? ' right' : x === picked ? ' wrong' : ' faded';
@@ -621,7 +633,7 @@ function recogniseStep(item, onDone) {
         h('span', { class: 'grow' }, cap(x.m)),
         picked && x === w ? h('span', { class: 'py' }, w.p) : null);
     })),
-    picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w))) : null);
+    picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w && !peeked))) : null);
   render();
   return root;
 }
@@ -630,10 +642,10 @@ function recogniseStep(item, onDone) {
 function pickStep(item, onDone) {
   const w = item.word;
   const options = shuffle([w, ...item.others]);
-  let picked = null;
+  let picked = null, peeked = false;
   const root = h('div', { class: 'word-step' });
   const render = () => setKids(root,
-    h('p', { class: 'word-ask' }, cap(w.m)),
+    wordPromptLink(w, h('p', { class: 'word-ask' }, cap(w.m)), () => !!picked, () => { peeked = true; }),
     h('div', { class: 'word-grid' }, options.map(x => {
       let cls = 'word-choice';
       if (picked) cls += x === w ? ' right' : x === picked ? ' wrong' : ' faded';
@@ -641,7 +653,7 @@ function pickStep(item, onDone) {
         h('span', { class: 'han' }, x.w),
         picked && x === w ? h('span', { class: 'sub' }, `${w.p} · ${cap(w.m)}`) : picked && x === picked ? h('span', { class: 'sub' }, cap(x.m)) : null);
     })),
-    picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w))) : null);
+    picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w && !peeked))) : null);
   render();
   return root;
 }
@@ -650,14 +662,18 @@ function pickStep(item, onDone) {
 function writeWordStep(item, onDone) {
   const w = item.word;
   const grades = [];
-  let k = 0, session = null, retry = null;
+  let k = 0, session = null, retry = null, peeked = false;
   const root = h('div', { class: 'question' });
   const make = (stage = null) => {
     const c = w.chars[k];
     const info = HanziData.hanzi(c), data = HanziData.strokeData(c);
     session = info && data ? new WritingSession(info, data, stage ?? 'recall', Settings.leniency) : null;
+    if (session && peeked && !stage) session.peeked = true;
     retry = stage;
   };
+  // Every character written and checked: the word is no longer a secret.
+  const answered = () => k + 1 >= w.chars.length && !!session?.isChecked;
+  const peek = () => { peeked = true; if (session && !session.isChecked && !retry) session.peeked = true; };
   const isLast = () => k + 1 >= w.chars.length;
   const advance = () => { if (isLast()) onDone(grades); else { k++; make(); render(); } };
   const render = () => {
@@ -669,9 +685,9 @@ function writeWordStep(item, onDone) {
     });
     const hz = HanziData.hanzi(w.chars[k]);
     setKids(root,
-      h('div', { class: 'prompt' },
+      wordPromptLink(w, h('div', { class: 'prompt' },
         h('div', { class: 'word-prompt-meaning clamp2' }, cap(w.m)),
-        h('div', { class: 'word-prompt-py' }, w.p)),
+        h('div', { class: 'word-prompt-py' }, w.p)), answered, peek),
       sentenceSlots({ chinese: w.w }, entries, states),
       session ? writingArea(session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
@@ -695,17 +711,17 @@ function writeWordStep(item, onDone) {
 function useStep(item, onDone) {
   const w = item.word, sentence = item.use;
   const options = shuffle([w, ...item.others]);
-  let picked = null;
+  let picked = null, peeked = false;
   const root = h('div', { class: 'word-step' });
   const render = () => {
     const at = sentence.zh.indexOf(w.w);
     const gapCls = picked ? (picked === w ? 'gap right' : 'gap wrong') : 'gap';
     setKids(root,
-      h('p', { class: 'english' }, sentence.en),
+      wordPromptLink(w, h('p', { class: 'english' }, sentence.en), () => !!picked, () => { peeked = true; }),
       h('p', { class: 'han gap-sentence' }, sentence.zh.slice(0, at), h('span', { class: gapCls }, picked ? picked.w : ' '), sentence.zh.slice(at + w.w.length)),
       picked ? feedback(picked === w, picked === w ? null : sentence.zh) : h('div', { class: 'word-tiles' }, options.map(x =>
         h('button', { class: 'word-tile han', onclick: () => { picked = x; haptic(x === w); render(); } }, x.w))),
-      picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w))) : null);
+      picked ? h('div', { class: 'step-end' }, primaryButton('Continue', () => onDone(picked === w && !peeked))) : null);
   };
   render();
   return root;
