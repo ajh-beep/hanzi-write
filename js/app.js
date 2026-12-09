@@ -138,7 +138,26 @@ class CharactersScreen {
       oninput: e => { this.query = e.target.value; this.fillResults(results); },
     });
     this.fillResults(results);
-    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), results);
+    return h('div', null, h('div', { class: 'search-wrap' }, Icons.search(), input), this.reviewCard(), results);
+  }
+
+  /// Reviews the characters the memory model says are due (in the chosen level), the ones you're
+  /// most likely to have forgotten first. With nothing due, it practises the weakest ten.
+  reviewCard() {
+    const now = Date.now(), level = this.level || null;
+    const recallNow = p => (p.s ? Memory.recall(Math.max(0, (now - (p.lastReview ?? now)) / DAY), p.s) : p.due <= now ? 0.5 : 0.95);
+    const learned = Object.entries(Progress.items)
+      .filter(([c, p]) => p.box > 0 && (!level || HanziData.hanzi(c)?.l === level))
+      .map(([c, p]) => ({ c, due: p.due <= now, r: recallNow(p) }))
+      .sort((a, b) => a.r - b.r);
+    const due = learned.filter(x => x.due);
+    const picks = (due.length ? due.slice(0, 20) : learned.slice(0, 10)).map(x => x.c);
+    const title = due.length ? `Review ${due.length} due character${due.length === 1 ? '' : 's'}` : 'Review';
+    const sub = due.length ? h('span', { class: 'han muted' }, picks.slice(0, 10).join(' '))
+      : h('span', { class: 'muted small' }, learned.length ? `Nothing due · Practise the ${Math.min(10, learned.length)} weakest` : 'Learn some characters first');
+    return h('div', { class: 'card list review-card' },
+      h('button', { class: 'row', disabled: !picks.length, onclick: () => App.present(new ReviewSession('Review', picks.map(c => ({ c, mode: 'recall', graded: true })))) },
+        h('span', { class: 'grow' }, h('span', { class: 'strong block' }, title), sub), Icons.play()));
   }
 
   fillResults(box) {

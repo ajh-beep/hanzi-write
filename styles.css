@@ -211,6 +211,7 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 
 /* ---- Characters ---- */
 .search-wrap { position: relative; margin-bottom: 14px; }
+.review-card { margin-bottom: 18px; }
 .search-wrap .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); }
 .search {
   width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
