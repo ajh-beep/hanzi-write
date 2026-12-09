@@ -153,7 +153,7 @@ class CharactersScreen {
     const due = learned.filter(x => x.due);
     const picks = (due.length ? due.slice(0, 20) : learned.slice(0, 10)).map(x => x.c);
     const title = due.length ? `Review ${due.length} due character${due.length === 1 ? '' : 's'}` : 'Review';
-    const sub = due.length ? h('span', { class: 'han muted' }, picks.slice(0, 10).join(' '))
+    const sub = due.length ? null
       : h('span', { class: 'muted small' }, learned.length ? `Nothing due · Practise the ${Math.min(10, learned.length)} weakest` : 'Learn some characters first');
     return h('div', { class: 'card list review-card' },
       h('button', { class: 'row', disabled: !picks.length, onclick: () => App.present(new ReviewSession('Review', picks.map(c => ({ c, mode: 'recall', graded: true })))) },
