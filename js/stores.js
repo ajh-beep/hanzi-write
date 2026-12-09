@@ -250,15 +250,23 @@ const Grammar = {
   },
   get levels() { return Object.keys(this.byLevel).map(Number).sort((a, b) => a - b); },
   point(id) { return this.all.find(p => p.id === id); },
-  status(p) {
-    const box = this.items[p.id]?.box ?? 0;
-    if (box === 0) return 'new';
-    if (box <= 2) return 'learning';
-    if (box <= 4) return 'known';
-    return 'mastered';
+  /// Opening a point's page starts it: it shows as Learning, with no review due until it's practised.
+  open(point, now = Date.now()) {
+    if (this.items[point.id]) return;
+    this.items[point.id] = { box: 0, due: 0, practiceCount: 0, lastScore: null, opened: now };
+    Storage.set('grammar', this.items);
   },
-  learnedCount(level) { return (this.byLevel[level] ?? []).filter(p => (this.items[p.id]?.box ?? 0) >= 3).length; },
-  practisedCount(level) { return (this.byLevel[level] ?? []).filter(p => (this.items[p.id]?.box ?? 0) > 0).length; },
+  /// Learning: opened, or practised without passing (or the last practice scored under 80%).
+  /// Known: the last practice was passed. Mastered: passed, and remembered for three weeks or more.
+  status(p) {
+    const i = this.items[p.id];
+    if (!i) return 'new';
+    if (!(i.box > 0) || (i.lastScore ?? 0) < 0.8) return 'learning';
+    return (i.s ?? (i.box >= 5 ? 21 : 0)) >= 21 ? 'mastered' : 'known';
+  },
+  practised(p) { return (this.items[p.id]?.practiceCount ?? 0) > 0; },
+  learnedCount(level) { return (this.byLevel[level] ?? []).filter(p => ['known', 'mastered'].includes(this.status(p))).length; },
+  practisedCount(level) { return (this.byLevel[level] ?? []).filter(p => this.status(p) !== 'new').length; },
   due(now = Date.now()) {
     return this.all.filter(p => { const i = this.items[p.id]; return i && i.box > 0 && i.due <= now; })
       .sort((a, b) => this.items[a.id].due - this.items[b.id].due);

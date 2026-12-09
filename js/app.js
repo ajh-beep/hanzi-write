@@ -989,7 +989,7 @@ class GrammarLevelScreen {
 }
 
 class GrammarPointScreen {
-  constructor(point) { this.point = point; this.title = point.title; }
+  constructor(point) { this.point = point; this.title = point.title; Grammar.open(point); }
 
   content() {
     const p = this.point;

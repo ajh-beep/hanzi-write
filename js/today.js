@@ -38,12 +38,12 @@ const TodayPlan = {
       words = words.sort((a, b) => a.rank - b.rank).map(w => w.w);
     }
 
-    // Grammar: the next point you haven't started, preferring one whose practice sentences can
+    // Grammar: the next point you haven't practised, preferring one whose practice sentences can
     // use today's characters.
     const gen = new SentenceGenerator(knows);
     const uses = d => hanziIn(d.sentence.chinese).filter(c => planned.has(c)).length + words.filter(w => d.sentence.chinese.includes(w)).length * 2;
     let grammar = null, drafts = [];
-    const candidates = Grammar.all.filter(p => Grammar.status(p) === 'new').slice(0, 6);
+    const candidates = Grammar.all.filter(p => !Grammar.practised(p)).slice(0, 6);
     let best = -Infinity;
     candidates.forEach((p, i) => {
       const made = p.practice ? gen.generate(8, new Set(), 1500, p.practice) : [];
