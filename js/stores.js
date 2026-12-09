@@ -283,14 +283,11 @@ const Grammar = {
 };
 
 // ---- Sentence tasks ----
-const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning', 'listen', 'listenMeaning'];
+const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning'];
 const TASK_TITLES = {
   build: 'Build the sentence', write: 'Write the sentence', chooseMissing: 'Choose the missing character',
   writeMissing: 'Write the missing character', meaning: 'Choose the meaning',
-  listen: 'Listen and build', listenMeaning: 'Listen and choose the meaning',
 };
-const LISTEN_KINDS = ['listen', 'listenMeaning'];
-const canSpeak = () => typeof speakable === 'function' && speakable();
 const FREQUENCIES = ['Off', 'Less', 'Normal', 'More'];
 const FREQ_WEIGHTS = [0, 1, 3, 6];
 
@@ -419,7 +416,7 @@ const Sentences = {
     return kinds;
   },
   task(draft, kind, mix, gen, canWrite, focus = []) {
-    const order = [kind].concat(['writeMissing', 'chooseMissing', 'build', 'meaning', 'listen', 'listenMeaning', 'write'].filter(k => k !== kind && mix.get(k) !== 0));
+    const order = [kind].concat(['writeMissing', 'chooseMissing', 'build', 'meaning', 'write'].filter(k => k !== kind && mix.get(k) !== 0));
     for (const k of order) {
       const t = this.make(k, draft, gen, canWrite, focus);
       if (t) return t;
@@ -440,15 +437,11 @@ const Sentences = {
       }
       case 'chooseMissing':
         return candidates.length ? { sentence: s, kind, targets: [candidates[randInt(candidates.length)]] } : null;
-      case 'meaning': case 'listenMeaning': {
-        if (kind === 'listenMeaning' && !canSpeak()) return null;
+      case 'meaning': {
         const wrong = gen.wrongMeanings(draft, 3);
         if (wrong.length < 2) return null;
         return { sentence: s, kind, targets: [], choices: shuffle(wrong.concat([s.english])) };
       }
-      case 'listen':
-        if (!canSpeak() || hz.length > 12) return null;
-        return { sentence: s, kind, targets: all };
     }
     return null;
   },

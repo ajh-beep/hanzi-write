@@ -151,17 +151,15 @@ function chineseVoices() {
   const all = speechSynthesis.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang));
   return all.filter(v => /CN|Hans/i.test(v.lang)).concat(all.filter(v => !/CN|Hans/i.test(v.lang)));
 }
-/// Says `text` in Mandarin. `vary` picks a random voice and speed each time, so you learn
-/// the sounds rather than one speaker's way of saying them.
-function speak(text, { rate = 0.85, vary = false } = {}) {
+function speak(text) {
   if (!speakable()) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'zh-CN';
   const voices = chineseVoices();
-  const voice = vary && voices.length ? voices[randInt(voices.length)] : voices[0];
+  const voice = voices[0];
   if (voice) { u.voice = voice; u.lang = voice.lang; }
-  u.rate = vary ? rate * (0.9 + Math.random() * 0.2) : rate;
+  u.rate = 0.85;
   speechSynthesis.speak(u);
 }
 function speakButton(text) {

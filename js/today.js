@@ -90,7 +90,6 @@ class TodayHome {
       const left = words.filter(w => WordProgress.status(w.w) === 'new');
       steps.push({ id: 'words', title: 'New words', done: !left.length, words, left });
     }
-    if (plan.tonesDone || Tones.canDrill(plan.words)) steps.push({ id: 'tones', title: 'Listen: tones', done: !!plan.tonesDone });
     const point = plan.grammar ? Grammar.point(plan.grammar) : null;
     if (point) {
       const prog = Grammar.items[point.id];
@@ -181,7 +180,6 @@ class TodayHome {
       case 'chars': return h('span', null, s.done ? 'Learned ' : '', h('span', { class: 'han today-hz' }, plan.chars.join(' ')));
       case 'words': return h('span', null, s.done ? 'Learned ' : '', h('span', { class: 'han today-hz' }, s.words.map(w => w.w).join(' ')));
       case 'grammar': return s.done ? `Scored ${Math.round(s.score * 100)}%` : s.point.pattern;
-      case 'tones': return s.done ? 'Done' : 'Hear words you know and pick their tones';
       case 'reading': return s.done ? (s.score ? `${s.score[0]} of ${s.score[1]} correct` : 'Done') : 'A short passage in words you know';
       default: return s.done ? 'Done' : `${Settings.sentencesPerSession} sentences with today’s words`;
     }
@@ -220,10 +218,6 @@ class TodayHome {
           s.retry ? h('p', { class: 'muted small' }, `You scored ${Math.round(s.score * 100)}%. Practise again to reach 80%.`) : null];
         label = s.retry ? 'Practise again' : 'Learn this point';
         break;
-      case 'tones':
-        body = h('p', { class: 'muted small' }, 'Hear a word you know and pick the pinyin with the tones you heard.');
-        label = 'Start 10 words';
-        break;
       case 'reading':
         body = h('p', { class: 'muted small' }, 'A few connected sentences in words you know. Tap any word for its meaning.');
         label = 'Start reading';
@@ -232,7 +226,7 @@ class TodayHome {
         body = h('p', { class: 'muted small' }, 'Sentences that use today’s characters, words and grammar.');
         label = `Start ${Settings.sentencesPerSession} sentences`;
     }
-    const needsStrokes = !['grammar', 'tones', 'reading'].includes(s.id) || s.retry;
+    const needsStrokes = !['grammar', 'reading'].includes(s.id) || s.retry;
     return h('li', null, h('div', { class: 'card today-now' },
       h('div', { class: 'now-head' }, h('span', { class: 'step-mark now' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'now-title block' }, this.heading(s)),
@@ -266,9 +260,6 @@ class TodayHome {
       case 'grammar':
         if (s.retry) new GrammarPointScreen(s.point).practise();
         else App.push(new GrammarPointScreen(s.point));
-        return;
-      case 'tones':
-        App.present(new ToneDrill(Tones.pick(10, plan.words), { onFinish: () => this.mark('tonesDone', true) }));
         return;
       case 'reading': {
         const reading = Readings.make(Sentences.generator(), plan.words.concat(plan.chars));
