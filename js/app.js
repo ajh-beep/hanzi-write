@@ -232,23 +232,20 @@ function relativeTime(ts) {
   return days === 1 ? 'tomorrow' : `in ${days} days`;
 }
 
-/// What the learner is asked to write: reading, meaning and a word using it.
-/// What the learner is asked to write: the reading and meaning (and the character once it's shown).
-const USAGE_TITLES = { w: 'Word on its own', b: 'Part of words', s: 'Word ending', p: 'Word beginning' };
+/// The first two senses of a definition, without notes in brackets: "I, me, my; our, us" → "I; me".
+const twoSenses = d => cap(d.replace(/\s*\([^)]*\)/g, '').split(/[;,]/).map(x => x.trim()).filter(Boolean).slice(0, 2).join('; '));
 
-/// The most common words that contain `c`, from the HSK word list (or the character's own list).
-function commonWordsWith(c, n = 2) {
-  const list = WordData.loaded ? WordData.all.filter(w => w.chars.includes(c)) : (HanziData.hanzi(c)?.w ?? []).map(w => ({ ...w, m: w.m }));
-  return list.slice(0, n);
-}
-
-/// Whether the character is a word by itself or mostly lives inside bigger words, with examples.
+/// How the character is most often met: the character itself when it's a word on its own,
+/// otherwise the most common HSK word that contains it.
 function usageLine(hz) {
-  if (!hz.u) return null;
-  if (hz.u === 'w') return h('div', { class: 'usage w' }, h('span', { class: 'usage-tag' }, USAGE_TITLES.w));
-  const words = commonWordsWith(hz.c);
-  return h('div', { class: `usage ${hz.u}` }, h('span', { class: 'usage-tag' }, USAGE_TITLES[hz.u]),
-    words.map(w => h('span', { class: 'usage-ex' }, h('span', { class: 'han' }, w.w), ` ${cap(w.m.split(';')[0].replace(/\s*\(.*$/, ''))}`)));
+  let word = hz.c, meaning = hz.d;
+  if (hz.u !== 'w') {
+    const top = WordData.loaded ? WordData.all.find(w => w.chars.includes(hz.c)) : hz.w?.[0];
+    if (!top) return null;
+    word = top.w; meaning = top.m;
+  }
+  if (!meaning) return null;
+  return h('div', { class: 'usage' }, h('span', { class: 'han' }, word), h('span', { class: 'usage-dot' }, '·'), twoSenses(meaning));
 }
 
 /// The character, its pinyin and meaning above the board. With `linked`, tapping it (while the
