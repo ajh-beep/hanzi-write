@@ -168,7 +168,8 @@ class CharactersScreen {
 }
 
 class CharacterDetail {
-  constructor(hz) { this.hz = hz; this.title = hz.c; }
+  /// `sheet`: opened over a practice session, so it closes with Done and leaves out the Write section.
+  constructor(hz, { sheet = false } = {}) { this.hz = hz; this.title = hz.c; this.sheet = sheet; if (sheet) this.closeLabel = 'Done'; }
 
   content() {
     const hz = this.hz;
@@ -179,7 +180,7 @@ class CharacterDetail {
       h('div', { class: 'order-wrap' }, data ? StrokeOrderView(data) : loading(HanziData.strokesLoaded ? 'No stroke data for this character' : 'Loading strokes…')),
       h('div', null, h('div', { class: 'py-line' }, h('p', { class: 'pinyin big' }, hz.p), speakButton(hz.c)), h('p', null, cap(hz.d) || 'No definition')),
       h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
-      section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
+      this.sheet ? null : section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
         h('button', { class: `mode-btn ${id}`, disabled: !data, onclick: () => App.push(new PracticeScreen(hz, id)) },
           h('span', { class: 'mode-title' }, m.title), h('span', { class: 'mode-sub' }, m.explanation))))),
       p && p.practiceCount > 0 ? section('Your progress', h('div', { class: 'card' },
@@ -231,12 +232,19 @@ function relativeTime(ts) {
 
 /// What the learner is asked to write: reading, meaning and a word using it.
 /// What the learner is asked to write: the reading and meaning (and the character once it's shown).
-function characterPrompt(hz, showCharacter) {
-  return h('div', { class: 'prompt' },
+/// The character, its pinyin and meaning above the board. With `linked`, tapping it (while the
+/// character is showing) opens its character page over the session.
+function characterPrompt(hz, showCharacter, linked = false) {
+  const kids = [
     h('div', { class: 'prompt-line' },
       showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
       h('span', { class: 'prompt-py' }, hz.p)),
-    h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—'));
+    h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—')];
+  if (linked && showCharacter) {
+    return h('button', { class: 'prompt prompt-link', 'aria-label': `Open the page for ${hz.c}`, onclick: () => App.present(new CharacterDetail(hz, { sheet: true })) },
+      kids, Icons.chevron());
+  }
+  return h('div', { class: 'prompt' }, kids);
 }
 
 /// Board plus hint/undo/clear and Next. Next checks the character; `result` then shows how it went.
@@ -420,7 +428,7 @@ class ReviewSession {
           : this.retryStage === 'recall' ? 'Now write it from memory'
             : item.label ?? (item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points')),
         h('span', { class: 'num' }, `${this.index + 1} / ${this.queue.length}`)),
-      characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked),
+      characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked, true),
       this.session ? writingArea(this.session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
         onChecked: done => {

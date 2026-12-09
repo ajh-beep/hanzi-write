@@ -423,6 +423,9 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .icon-btn.flip .icon { transform: scaleX(-1); }
 /* Writing prompt: reading and meaning, large and centred above the board. */
 .prompt { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 2px 0 4px; }
+.prompt-link { position: relative; width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 14px; padding: 2px 28px 4px; }
+.prompt-link:active { background: var(--accent-soft); }
+.prompt-link > .icon { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 18px; height: 18px; }
 .prompt-line { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .prompt-char { font-size: 40px; line-height: 1; }
 .prompt-py { font-size: 34px; font-weight: 700; color: var(--accent); line-height: 1.15; }
