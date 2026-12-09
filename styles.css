@@ -426,6 +426,12 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .prompt-link { position: relative; width: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 14px; padding: 2px 28px 4px; }
 .prompt-link:active { background: var(--accent-soft); }
 .prompt-link > .icon { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--muted); width: 18px; height: 18px; }
+.usage { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 8px; font-size: 14px; color: var(--muted); margin-top: 2px; }
+.usage-tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--jade-soft); color: var(--jade); }
+.usage.b .usage-tag, .usage.s .usage-tag, .usage.p .usage-tag { background: var(--amber-soft, rgba(226, 170, 76, 0.14)); color: var(--amber, #e2aa4c); }
+.usage-ex { white-space: nowrap; }
+.usage-ex .han { font-size: 16px; font-weight: 700; color: var(--ink); }
+.usage-card .usage { justify-content: flex-start; }
 .prompt-line { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .prompt-char { font-size: 40px; line-height: 1; }
 .prompt-py { font-size: 34px; font-weight: 700; color: var(--accent); line-height: 1.15; }

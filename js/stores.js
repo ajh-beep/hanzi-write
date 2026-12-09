@@ -26,7 +26,7 @@ function saveSettings() { Storage.set('settings', Settings); }
 const HanziData = {
   all: [], byLevel: {}, byChar: new Map(), searchKeys: [], strokes: null, strokesLoaded: false, levels: [1, 2, 3, 4, 5, 6],
   async load(base) {
-    const res = await fetch(base + 'data/hanzi_index.json');
+    const res = await fetch(base + 'data/hanzi_index.json?v=2');   // bump ?v when the file changes, to get past cached copies
     const entries = await res.json();
     this.all = entries;
     this.byLevel = {};

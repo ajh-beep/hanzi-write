@@ -176,10 +176,12 @@ class CharacterDetail {
     const data = HanziData.strokesLoaded ? HanziData.strokeData(hz.c) : null;
     const p = Progress.get(hz.c);
     const chips = [`HSK ${hz.l}`, `${hz.n} strokes`, hz.r ? `Radical ${hz.r}` : null, STATUS_TITLES[Progress.status(hz.c)]].filter(Boolean);
+    const usage = usageLine(hz);
     return h('div', { class: 'stack' },
       h('div', { class: 'order-wrap' }, data ? StrokeOrderView(data) : loading(HanziData.strokesLoaded ? 'No stroke data for this character' : 'Loading strokes…')),
       h('div', null, h('div', { class: 'py-line' }, h('p', { class: 'pinyin big' }, hz.p), speakButton(hz.c)), h('p', null, cap(hz.d) || 'No definition')),
       h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
+      usage ? h('div', { class: 'card usage-card' }, usage) : null,
       this.sheet ? null : section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
         h('button', { class: `mode-btn ${id}`, disabled: !data, onclick: () => App.push(new PracticeScreen(hz, id)) },
           h('span', { class: 'mode-title' }, m.title), h('span', { class: 'mode-sub' }, m.explanation))))),
@@ -232,6 +234,23 @@ function relativeTime(ts) {
 
 /// What the learner is asked to write: reading, meaning and a word using it.
 /// What the learner is asked to write: the reading and meaning (and the character once it's shown).
+const USAGE_TITLES = { w: 'Word on its own', b: 'Part of words', s: 'Word ending', p: 'Word beginning' };
+
+/// The most common words that contain `c`, from the HSK word list (or the character's own list).
+function commonWordsWith(c, n = 2) {
+  const list = WordData.loaded ? WordData.all.filter(w => w.chars.includes(c)) : (HanziData.hanzi(c)?.w ?? []).map(w => ({ ...w, m: w.m }));
+  return list.slice(0, n);
+}
+
+/// Whether the character is a word by itself or mostly lives inside bigger words, with examples.
+function usageLine(hz) {
+  if (!hz.u) return null;
+  if (hz.u === 'w') return h('div', { class: 'usage w' }, h('span', { class: 'usage-tag' }, USAGE_TITLES.w));
+  const words = commonWordsWith(hz.c);
+  return h('div', { class: `usage ${hz.u}` }, h('span', { class: 'usage-tag' }, USAGE_TITLES[hz.u]),
+    words.map(w => h('span', { class: 'usage-ex' }, h('span', { class: 'han' }, w.w), ` ${cap(w.m.split(';')[0].replace(/\s*\(.*$/, ''))}`)));
+}
+
 /// The character, its pinyin and meaning above the board. With `linked`, tapping it (while the
 /// character is showing) opens its character page over the session.
 function characterPrompt(hz, showCharacter, linked = false) {
@@ -239,7 +258,8 @@ function characterPrompt(hz, showCharacter, linked = false) {
     h('div', { class: 'prompt-line' },
       showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
       h('span', { class: 'prompt-py' }, hz.p)),
-    h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—')];
+    h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—'),
+    showCharacter ? usageLine(hz) : null];
   if (linked && showCharacter) {
     return h('button', { class: 'prompt prompt-link', 'aria-label': `Open the page for ${hz.c}`, onclick: () => App.present(new CharacterDetail(hz, { sheet: true })) },
       kids, Icons.chevron());
