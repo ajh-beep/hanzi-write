@@ -323,7 +323,7 @@ function wordExamples(w, n = 3) {
     .slice(0, n);
 }
 
-/// A word: its meaning and sound, the characters in it, examples, progress and related words.
+/// A word: its meaning and sound, the characters in it, examples and progress.
 /// `sheet`: opened over a session, so it closes with Done and further pages open as sheets too.
 class WordDetail {
   constructor(w, { sheet = false } = {}) { this.w = w; this.title = w.w; this.sheet = sheet; if (sheet) this.closeLabel = 'Done'; }
@@ -337,7 +337,6 @@ class WordDetail {
     const chips = [`HSK ${w.l}`, topic ? (set && set !== topic ? `${topic} · ${set}` : topic) : null, status].filter(Boolean);
     const chars = [...new Set(w.chars)];
     const examples = wordExamples(w);
-    const related = WordData.all.filter(x => x !== w && x.chars.some(c => w.chars.includes(c))).slice(0, 8);
     return h('div', { class: 'stack' },
       h('div', { class: 'word-hero' }, h('span', { class: `han word-big len-${Math.min(w.chars.length, 4)}` }, w.w)),
       h('div', null,
@@ -360,12 +359,7 @@ class WordDetail {
           speakButton(x.zh))))) : null,
       p && p.practiceCount > 0 ? section('Your progress', h('div', { class: 'card' },
         h('p', null, `Practised ${p.practiceCount}× · remembered perfectly ${p.perfectCount}×`),
-        p.box > 0 ? h('p', { class: p.due <= Date.now() ? 'accent' : 'muted' }, p.due <= Date.now() ? 'Due for review now' : `Next review ${relativeTime(p.due)}`) : null)) : null,
-      related.length ? section('Words with the same characters', h('div', { class: 'card list' }, related.map(x =>
-        h('button', { class: 'row wrow', onclick: () => this.open(new WordDetail(x, { sheet: this.sheet })) },
-          wordHan(x, 'wrow-han'),
-          h('span', { class: 'grow wrow-text' }, h('span', { class: 'strong clamp1' }, cap(x.m)), h('span', { class: 'muted small' }, x.p)),
-          h('span', { class: 'hsk-badge' }, `HSK ${x.l}`))))) : null);
+        p.box > 0 ? h('p', { class: p.due <= Date.now() ? 'accent' : 'muted' }, p.due <= Date.now() ? 'Due for review now' : `Next review ${relativeTime(p.due)}`) : null)) : null);
   }
 }
 
