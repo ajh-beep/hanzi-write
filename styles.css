@@ -253,6 +253,9 @@ textarea.backup { width: 100%; border: 1px solid var(--line); border-radius: 10p
 .words { gap: 0; padding-block: 4px; }
 .word-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .word-row:last-child { border-bottom: 0; }
+.word-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.word-link:active { opacity: 0.6; }
+.word-detail-meaning { font-size: 22px; font-weight: 700; line-height: 1.25; margin-bottom: 4px; }
 .word { font-size: 22px; min-width: 2.2em; }
 
 /* ---- Writing ---- */

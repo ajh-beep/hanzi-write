@@ -208,10 +208,16 @@ class CharacterDetail {
         h('p', null, `Practised ${p.practiceCount}× · recalled perfectly ${p.perfectCount}×`),
         p.box > 0 ? h('p', { class: p.due <= Date.now() ? 'accent' : 'muted' }, p.due <= Date.now() ? 'Due for review now' : `Next review ${relativeTime(p.due)}`) : null)) : null,
       hz.e ? section('Origin', h('div', { class: 'card' }, h('p', null, hz.e))) : null,
-      hz.w.length ? section('HSK words', h('div', { class: 'card words' }, hz.w.map(w => h('div', { class: 'word-row' },
-        h('span', { class: 'han word' }, w.w),
-        h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, cap(w.m))),
-        h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`), speakButton(w.w))))) : null);
+      hz.w.length ? section('HSK words', h('div', { class: 'card words' }, hz.w.map(w => {
+        const word = WordData.loaded ? WordData.word(w.w) : null;
+        const open = () => (this.sheet ? App.present(new WordDetail(word, { sheet: true })) : App.push(new WordDetail(word)));
+        return h('div', { class: 'word-row' },
+          h(word ? 'button' : 'div', { class: 'word-link', onclick: word ? open : null },
+            h('span', { class: 'han word' }, w.w),
+            h('div', { class: 'grow' }, h('div', { class: 'pinyin' }, w.p), h('div', { class: 'muted small' }, cap(w.m))),
+            h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`)),
+          speakButton(w.w));
+      }))) : null);
   }
 }
 

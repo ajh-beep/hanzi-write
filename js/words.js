@@ -300,11 +300,72 @@ class WordGroupScreen {
 
   row(w, next, showLevel) {
     const status = WordProgress.isDue(w.w) ? ['Due', 'due'] : WordProgress.status(w.w) !== 'new' ? ['Known', 'known'] : next.has(w) ? ['Next', 'next'] : null;
-    return h('div', { class: 'row wrow' },
+    return h('button', { class: 'row wrow', onclick: () => App.push(new WordDetail(w)) },
       wordHan(w, 'wrow-han'),
       h('span', { class: 'grow wrow-text' }, h('span', { class: 'pinyin' }, w.p), h('span', { class: 'muted small clamp1' }, cap(w.m))),
       showLevel ? h('span', { class: 'hsk-badge' }, `HSK ${w.l}`) : null,
       status ? h('span', { class: `status-chip ${status[1]}` }, status[0]) : null);
+  }
+}
+
+// ---- A word's page ----
+
+/// Example sentences for a word's page: the ones with the fewest characters you haven't learned
+/// first, then the shortest.
+function wordExamples(w, n = 3) {
+  if (!Words.sentencePool.length && !Words.poolTried) { Words.poolTried = true; Words.buildSentencePool(); }
+  const unknown = zh => hanziIn(zh).filter(c => Progress.status(c) === 'new').length;
+  const seen = new Set();
+  return Words.sentencePool
+    .filter(x => x.zh.includes(w.w) && hanziIn(x.zh).length <= 20 && !seen.has(x.zh) && seen.add(x.zh))
+    .map(x => ({ ...x, unknown: unknown(x.zh), len: hanziIn(x.zh).length }))
+    .sort((a, b) => (a.unknown - b.unknown) || (a.len - b.len))
+    .slice(0, n);
+}
+
+/// A word: its meaning and sound, the characters in it, examples, progress and related words.
+/// `sheet`: opened over a session, so it closes with Done and further pages open as sheets too.
+class WordDetail {
+  constructor(w, { sheet = false } = {}) { this.w = w; this.title = w.w; this.sheet = sheet; if (sheet) this.closeLabel = 'Done'; }
+
+  open(screen) { if (this.sheet) App.present(screen); else App.push(screen); }
+
+  content() {
+    const w = this.w, p = WordProgress.get(w.w);
+    const topic = WordData.topicById[w.topic]?.name, set = WordData.setName(w.t);
+    const status = WordProgress.isDue(w.w) ? 'Due' : STATUS_TITLES[WordProgress.status(w.w)];
+    const chips = [`HSK ${w.l}`, topic ? (set && set !== topic ? `${topic} · ${set}` : topic) : null, status].filter(Boolean);
+    const chars = [...new Set(w.chars)];
+    const examples = wordExamples(w);
+    const related = WordData.all.filter(x => x !== w && x.chars.some(c => w.chars.includes(c))).slice(0, 8);
+    return h('div', { class: 'stack' },
+      h('div', { class: 'word-hero' }, h('span', { class: `han word-big len-${Math.min(w.chars.length, 4)}` }, w.w)),
+      h('div', null,
+        h('p', { class: 'word-detail-meaning' }, cap(w.m)),
+        h('div', { class: 'py-line' }, h('p', { class: 'pinyin big' }, w.p), speakButton(w.w))),
+      h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
+      section('Characters', h('div', { class: 'card list' }, chars.map(c => {
+        const hz = HanziData.hanzi(c);
+        return h('button', { class: 'row wrow', disabled: !hz, onclick: () => this.open(new CharacterDetail(hz, { sheet: this.sheet })) },
+          h('span', { class: 'han wrow-han' }, c),
+          h('span', { class: 'grow wrow-text' },
+            h('span', { class: 'strong clamp1' }, hz ? cap(shortDefinition(hz).split(';')[0]) : ''),
+            h('span', { class: 'muted small' }, hz?.p ?? '')),
+          hz ? h('span', { class: 'hsk-badge' }, STATUS_TITLES[Progress.status(c)]) : null,
+          Icons.chevron());
+      }))),
+      examples.length ? section('Examples', h('div', { class: 'card list' }, examples.map(x =>
+        h('div', { class: 'row' },
+          h('span', { class: 'grow wrow-text' }, h('span', { class: 'han example-zh' }, markWord(x.zh, w.w)), h('span', { class: 'muted small' }, x.en)),
+          speakButton(x.zh))))) : null,
+      p && p.practiceCount > 0 ? section('Your progress', h('div', { class: 'card' },
+        h('p', null, `Practised ${p.practiceCount}× · remembered perfectly ${p.perfectCount}×`),
+        p.box > 0 ? h('p', { class: p.due <= Date.now() ? 'accent' : 'muted' }, p.due <= Date.now() ? 'Due for review now' : `Next review ${relativeTime(p.due)}`) : null)) : null,
+      related.length ? section('Words with the same characters', h('div', { class: 'card list' }, related.map(x =>
+        h('button', { class: 'row wrow', onclick: () => this.open(new WordDetail(x, { sheet: this.sheet })) },
+          wordHan(x, 'wrow-han'),
+          h('span', { class: 'grow wrow-text' }, h('span', { class: 'strong clamp1' }, cap(x.m)), h('span', { class: 'muted small' }, x.p)),
+          h('span', { class: 'hsk-badge' }, `HSK ${x.l}`))))) : null);
   }
 }
 
