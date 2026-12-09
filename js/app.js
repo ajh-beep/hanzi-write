@@ -248,17 +248,22 @@ function usageLine(hz) {
   return h('div', { class: 'usage' }, h('span', { class: 'han' }, word), h('span', { class: 'usage-dot' }, '·'), twoSenses(meaning));
 }
 
-/// The character, its pinyin and meaning above the board. With `linked`, tapping it (while the
-/// character is showing) opens its character page over the session.
-function characterPrompt(hz, showCharacter, linked = false) {
+/// The character, its pinyin and meaning above the board. With `linked`, tapping it opens the
+/// character's page over the session. Opening it while writing from memory, before checking,
+/// shows the answer, so that attempt (`session`) counts as a miss.
+function characterPrompt(hz, showCharacter, linked = false, session = null) {
   const kids = [
     h('div', { class: 'prompt-line' },
       showCharacter ? h('span', { class: 'prompt-char han' }, hz.c) : null,
       h('span', { class: 'prompt-py' }, hz.p)),
     h('div', { class: 'prompt-meaning clamp2' }, cap(shortDefinition(hz)) || '—'),
     showCharacter ? usageLine(hz) : null];
-  if (linked && showCharacter) {
-    return h('button', { class: 'prompt prompt-link', 'aria-label': `Open the page for ${hz.c}`, onclick: () => App.present(new CharacterDetail(hz, { sheet: true })) },
+  if (linked) {
+    const open = () => {
+      if (!showCharacter && session && !session.isChecked) session.peeked = true;
+      App.present(new CharacterDetail(hz, { sheet: true }));
+    };
+    return h('button', { class: 'prompt prompt-link', 'aria-label': showCharacter ? `Open the page for ${hz.c}` : 'Look up this character', onclick: open },
       kids, Icons.chevron());
   }
   return h('div', { class: 'prompt' }, kids);
@@ -295,7 +300,7 @@ function resultCard(session, actions) {
   const hints = session.hintsUsed;
   return h('div', { class: `result ${g}` },
     h('div', { class: 'result-title' }, g === 'again' ? Icons.undo() : Icons.check(), GRADE_TITLES[g]),
-    h('p', { class: 'muted' }, session.summary + (hints ? ` · ${hints} hint${hints === 1 ? '' : 's'}` : '')),
+    h('p', { class: 'muted' }, session.summary + (hints ? ` · ${hints} hint${hints === 1 ? '' : 's'}` : '') + (session.peeked ? ' · Looked it up' : '')),
     h('div', { class: 'actions' }, actions));
 }
 
@@ -445,7 +450,7 @@ class ReviewSession {
           : this.retryStage === 'recall' ? 'Now write it from memory'
             : item.label ?? (item.mode === 'recall' ? 'Write from memory' : item.mode === 'trace' ? 'New character: trace it' : 'New character: follow the start points')),
         h('span', { class: 'num' }, `${this.index + 1} / ${this.queue.length}`)),
-      characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked, true),
+      characterPrompt(hz, (this.session?.mode ?? item.mode) !== 'recall' || s?.isChecked, true, this.session),
       this.session ? writingArea(this.session, {
         onWatch: () => App.present(new StrokeOrderSheet(hz)),
         onChecked: done => {

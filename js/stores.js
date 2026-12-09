@@ -540,7 +540,8 @@ class WritingSession {
   get correctCount() { return this.results ? this.results.filter(r => r === 'correct').length : 0; }
   get mistakes() { return this.results ? this.results.filter(r => r !== 'correct').length : 0; }
   get allCorrect() { return this.isChecked && this.mistakes === 0; }
-  get grade() { return gradeFor(this.mistakes, this.hintsUsed, this.strokeCount); }
+  /// Opening the character's page before checking (`peeked`) shows the answer, so it's a miss.
+  get grade() { return this.peeked ? 'again' : gradeFor(this.mistakes, this.hintsUsed, this.strokeCount); }
   /// Reference strokes that need correcting (wrong, out of order or missing), in order.
   get mistakeStrokes() {
     return this.results ? this.results.slice(0, this.strokeCount).map((r, i) => (r === 'correct' ? -1 : i)).filter(i => i >= 0) : [];

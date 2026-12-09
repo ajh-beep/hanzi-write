@@ -471,7 +471,7 @@ function charStep(c, word, mode, onDone) {
   const render = () => setKids(root,
     word ? h('div', { class: 'for-word' }, h('span', { class: 'han' }, word.chars.map(x => (x === c ? h('span', { class: 'new-char' }, x) : h('span', { class: 'muted' }, x)))),
       h('span', { class: 'muted small' }, 'for ', h('span', { class: 'strong' }, cap(word.m)))) : null,
-    characterPrompt(hz, (session?.mode ?? mode) !== 'recall' || session?.isChecked, true),
+    characterPrompt(hz, (session?.mode ?? mode) !== 'recall' || session?.isChecked, true, session),
     session ? writingArea(session, {
       onWatch: () => App.present(new StrokeOrderSheet(hz)),
       onChecked: s => {
