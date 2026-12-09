@@ -24,6 +24,9 @@
   --sab-flow: 0px;
   color-scheme: light;
 }
+
+/* No double-tap zoom: taps act straight away, and pinch zoom still works. */
+html, body, button, a, input, textarea, select, label { touch-action: manipulation; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #0e1211; --surface: #171c1a; --sunk: #222826; --ink: #e3e9e5; --muted: #95a19b; --line: #313a36;
