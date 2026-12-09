@@ -243,10 +243,15 @@ const Grammar = {
   all: [], byLevel: {}, items: Storage.get('grammar', {}),
   intervals: { 1: 1, 2: 3, 3: 7, 4: 21, 5: 60 },
   async load(base) {
-    const res = await fetch(base + 'data/grammar.json');
-    this.all = await res.json();
+    // The drills (wrong versions, look-alike words, minimal pairs) are optional: without them
+    // the points still show, but can't be practised.
+    const [all, drills] = await Promise.all([
+      fetch(base + 'data/grammar.json').then(r => r.json()),
+      fetch(base + 'data/grammar_drills.json?v=1').then(r => r.json()).catch(() => ({})),   // bump ?v when the file changes
+    ]);
+    this.all = all;
     this.byLevel = {};
-    for (const p of this.all) (this.byLevel[p.level] ??= []).push(p);
+    for (const p of this.all) { p.drill = drills[p.id] ?? null; (this.byLevel[p.level] ??= []).push(p); }
   },
   get levels() { return Object.keys(this.byLevel).map(Number).sort((a, b) => a - b); },
   point(id) { return this.all.find(p => p.id === id); },
@@ -378,31 +383,6 @@ const Sentences = {
       if (missing.length === 1) counts[missing[0]] = (counts[missing[0]] ?? 0) + 1;
     }
     return Object.entries(counts).sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0])).slice(0, limit).map(([character, count]) => ({ character, count }));
-  },
-  grammarTasks(point, mix, gen, otherMeanings, canWrite) {
-    const focus = point.focus;
-    if (point.practice) {
-      const drafts = gen.generate(6, this.keys, 5000, point.practice);
-      if (drafts.length >= 3) {
-        const m = mix.enabled.length ? mix : new TaskMix('');
-        const kinds = Sentences.plan(drafts.length, m);
-        return { tasks: kinds.map((k, i) => this.task(drafts[i], k, m, gen, canWrite, focus)), generated: true };
-      }
-    }
-    const recognise = [], build = [];
-    point.examples.forEach((ex, i) => {
-      const s = new Sentence(ex.zh, ex.en, [], new Set([point.id]));
-      const hz = s.hanzi;
-      const wrong = shuffle([...new Set(otherMeanings.filter(m => m !== s.english))]).slice(0, 3);
-      if (i % 2 === 1 && wrong.length >= 2) {
-        recognise.push({ sentence: s, kind: 'meaning', targets: [], choices: shuffle(wrong.concat([s.english])) });
-      } else {
-        const c = Sentences.missingCandidates(hz, focus);
-        if (c.length) recognise.push({ sentence: s, kind: 'chooseMissing', targets: [c[randInt(c.length)]] });
-      }
-      build.push({ sentence: s, kind: 'build', targets: hz.map((_, j) => j) });
-    });
-    return { tasks: shuffle(recognise).concat(shuffle(build)), generated: false };
   },
   missingCandidates(hz, focus = []) {
     const all = hz.map((_, i) => i);

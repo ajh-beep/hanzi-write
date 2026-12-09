@@ -650,3 +650,19 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .gloss-zh { font-size: 26px; font-weight: 700; }
 .statement { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
 .statement-text { margin: 0; font-size: 18px; }
+
+/* Grammar practice */
+.g-question .english { margin-top: 4px; }
+.g-choice .han { font-size: 21px; line-height: 1.4; }
+.g-answer { gap: 4px; }
+.g-answer-zh { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.g-answer-zh .han { font-size: 22px; line-height: 1.4; }
+.g-pattern { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.g-pair-zh { font-size: 20px; }
+.order-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 64px; padding: 10px; border: 1.5px dashed var(--line); border-radius: 14px; }
+.order-line.right { border-style: solid; border-color: var(--jade); background: var(--jade-soft); }
+.order-line.wrong { border-style: solid; border-color: var(--cinnabar); background: var(--cinnabar-soft); }
+.order-pool { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.order-tile { min-width: 52px; height: 50px; padding: 0 12px; font-size: 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.order-tile:disabled { opacity: 0.25; }
+.order-line .order-tile:disabled { opacity: 1; }

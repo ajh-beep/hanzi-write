@@ -614,11 +614,7 @@ class MixedReview {
     this.start();
   }
 
-  grammarTasks(p) {
-    const others = (Grammar.byLevel[p.level] ?? []).filter(x => x.id !== p.id).flatMap(x => x.examples.map(e => e.en));
-    const result = Sentences.grammarTasks(p, new TaskMix(Settings.sentenceTaskMix), Sentences.generator(), others, c => !!HanziData.strokeData(c));
-    return result.tasks.slice(0, 4).map(t => Object.assign(t, { generated: result.generated }));
-  }
+  grammarTasks(p) { return GrammarDrills.make(p, 4, Sentences.generator()); }
 
   start() {
     const part = this.parts[this.i];
@@ -627,8 +623,7 @@ class MixedReview {
     else if (part.kind === 'words') this.sub = new WordSession('Review words', { review: part.items });
     else {
       const p = part.point;
-      this.sub = new SentenceSession(part.tasks, {
-        countsAsSeen: part.tasks[0].generated,
+      this.sub = new GrammarSession(p, part.tasks, {
         onFinish: results => { const n = results.filter(Boolean).length; Grammar.record(p, n, results.length); this.grammar.push({ p, n, of: results.length }); },
       });
     }
@@ -1006,7 +1001,7 @@ class GrammarPointScreen {
       h('p', null, p.explanation),
       p.note ? h('p', { class: 'note card' }, Icons.warn(), p.note) : null,
       section('Examples', p.examples.map(ex => this.example(ex))),
-      primaryButton(HanziData.strokesLoaded ? 'Practise this point' : 'Loading strokes…', () => this.practise(), !HanziData.strokesLoaded));
+      primaryButton('Practise this point', () => this.practise(), !p.drill));
   }
 
   example(ex) {
@@ -1024,13 +1019,9 @@ class GrammarPointScreen {
 
   practise() {
     const p = this.point;
-    const others = (Grammar.byLevel[p.level] ?? []).filter(x => x.id !== p.id).flatMap(x => x.examples.map(e => e.en));
-    const result = Sentences.grammarTasks(p, new TaskMix(Settings.sentenceTaskMix), Sentences.generator(), others, c => !!HanziData.strokeData(c));
-    if (!result.tasks.length) return;
-    App.present(new SentenceSession(result.tasks, {
-      title: 'Grammar practice', countsAsSeen: result.generated,
-      onFinish: results => Grammar.record(p, results.filter(Boolean).length, results.length),
-    }));
+    const tasks = GrammarDrills.make(p, 6, Sentences.generator());
+    if (!tasks.length) { toast('This point has no practice yet.'); return; }
+    App.present(new GrammarSession(p, tasks, { onFinish: results => Grammar.record(p, results.filter(Boolean).length, results.length) }));
   }
 }
 

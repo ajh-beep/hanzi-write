@@ -226,7 +226,7 @@ class TodayHome {
         body = h('p', { class: 'muted small' }, 'Sentences that use today’s characters, words and grammar.');
         label = `Start ${Settings.sentencesPerSession} sentences`;
     }
-    const needsStrokes = !['grammar', 'reading'].includes(s.id) || s.retry;
+    const needsStrokes = !['grammar', 'reading'].includes(s.id);
     return h('li', null, h('div', { class: 'card today-now' },
       h('div', { class: 'now-head' }, h('span', { class: 'step-mark now' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'now-title block' }, this.heading(s)),
