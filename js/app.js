@@ -188,7 +188,7 @@ class CharactersScreen {
 
 class CharacterDetail {
   /// `sheet`: opened over a practice session, so it closes with Done and leaves out the Write section.
-  constructor(hz, { sheet = false } = {}) { this.hz = hz; this.title = hz.c; this.sheet = sheet; if (sheet) this.closeLabel = 'Done'; }
+  constructor(hz, { sheet = false } = {}) { this.hz = hz; this.title = hz.c; this.sheet = sheet; this.needsStrokes = true; if (sheet) this.closeLabel = 'Done'; }
 
   content() {
     const hz = this.hz;
@@ -201,13 +201,13 @@ class CharacterDetail {
       h('div', null, h('div', { class: 'py-line' }, h('p', { class: 'pinyin big' }, hz.p), speakButton(hz.c)), h('p', null, cap(hz.d) || 'No definition')),
       h('div', { class: 'chips' }, chips.map(c => h('span', { class: 'chip' }, c))),
       usage ? h('div', { class: 'card usage-card' }, usage) : null,
+      this.radicals(data),
       this.sheet ? null : section('Write', h('div', { class: 'modes' }, Object.entries(MODES).map(([id, m]) =>
         h('button', { class: `mode-btn ${id}`, disabled: !data, onclick: () => App.push(new PracticeScreen(hz, id)) },
           h('span', { class: 'mode-title' }, m.title), h('span', { class: 'mode-sub' }, m.explanation))))),
       p && p.practiceCount > 0 ? section('Your progress', h('div', { class: 'card' },
         h('p', null, `Practised ${p.practiceCount}× · recalled perfectly ${p.perfectCount}×`),
         p.box > 0 ? h('p', { class: p.due <= Date.now() ? 'accent' : 'muted' }, p.due <= Date.now() ? 'Due for review now' : `Next review ${relativeTime(p.due)}`) : null)) : null,
-      hz.e ? section('Origin', h('div', { class: 'card' }, h('p', null, hz.e))) : null,
       hz.w.length ? section('HSK words', h('div', { class: 'card words' }, hz.w.map(w => {
         const word = WordData.loaded ? WordData.word(w.w) : null;
         const open = () => (this.sheet ? App.present(new WordDetail(word, { sheet: true })) : App.push(new WordDetail(word)));
@@ -218,6 +218,36 @@ class CharacterDetail {
             h('span', { class: 'muted small nowrap' }, `HSK ${w.l}`)),
           speakButton(w.w));
       }))) : null);
+  }
+
+  /// The parts the character is built from: each one highlighted in the character, with its
+  /// meaning and its job (main radical, gives the meaning, gives the sound). Parts that are
+  /// characters themselves open their own page.
+  radicals(data) {
+    const hz = this.hz, comp = Components.of(hz.c);
+    if (!comp) return Components.loaded || !this.hz.e ? null : section('Radicals', h('div', { class: 'card' }, h('p', null, hz.e)));
+    // The hint explains how the parts combine; for sound-and-meaning characters it is only a
+    // one-word gloss, which the Meaning/Sound tags already say better.
+    const hint = comp.h && comp.t !== 'p' ? h('p', { class: 'radical-hint' }, cap(comp.h)) : null;
+    const rows = (comp.k ?? []).map((part, i) => {
+      const [py, meaning] = Components.parts[part] ?? ['', ''];
+      const tags = [part === hz.r ? 'Main radical' : null, part === comp.s ? 'Meaning' : null, part === comp.f ? 'Sound' : null].filter(Boolean);
+      const target = part !== hz.c ? HanziData.hanzi(part) : null;
+      const open = () => (this.sheet ? App.present(new CharacterDetail(target, { sheet: true })) : App.push(new CharacterDetail(target)));
+      const mini = data && comp.m?.length === data.paths.length
+        ? s('svg', { viewBox: '0 0 1024 1024', class: 'radical-mini', 'aria-hidden': 'true' },
+          data.paths.map((p, k) => glyphPath(p, comp.m[k] === i ? 'accent-fill' : 'radical-rest')))
+        : null;
+      return h(target ? 'button' : 'div', { class: 'radical-row', onclick: target ? open : null },
+        mini,
+        h('span', { class: 'han radical-part' }, part),
+        h('div', { class: 'grow' },
+          h('div', { class: 'radical-meaning' }, cap(meaning) || '—'),
+          h('div', { class: 'muted small' }, [py, ...tags].filter(Boolean).join(' · '))),
+        target ? Icons.chevron() : null);
+    });
+    if (!hint && !rows.length) return null;
+    return section('Radicals', h('div', { class: 'card radicals' }, hint, rows));
   }
 }
 
@@ -1128,6 +1158,7 @@ async function boot() {
   }
   App.init(root);
   HanziData.loadStrokes('').then(() => App.strokesReady()).catch(() => toast('Stroke data could not be loaded. Reload to try again.'));
+  Components.load('').then(() => App.strokesReady()).catch(() => { /* the character page leaves out the Radicals section */ });
   // Ask the browser not to clear saved progress when storage runs low or the site goes unused.
   try { navigator.storage?.persist?.().catch(() => {}); } catch { /* not supported */ }
   if ('serviceWorker' in navigator && window.HANZI_STANDALONE) {

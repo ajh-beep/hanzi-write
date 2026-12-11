@@ -239,6 +239,18 @@ const StudyLog = {
 StudyLog.seed();
 
 // ---- Grammar ----
+/// What each character is made of (data/components.json, from tools/build_components.py):
+/// its parts, which strokes belong to each, and for pictophonetic characters which part gives the
+/// meaning and which the sound. Loaded in the background; the character page shows it once ready.
+const Components = {
+  chars: {}, parts: {}, loaded: false,
+  async load(base) {
+    const d = await fetch(base + 'data/components.json?v=1').then(r => r.json());   // bump ?v when the file changes
+    Object.assign(this, { chars: d.c, parts: d.p, loaded: true });
+  },
+  of(c) { return this.chars[c] ?? null; },
+};
+
 const Grammar = {
   all: [], byLevel: {}, items: Storage.get('grammar', {}),
   intervals: { 1: 1, 2: 3, 3: 7, 4: 21, 5: 60 },

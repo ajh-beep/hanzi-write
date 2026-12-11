@@ -666,3 +666,14 @@ p.note { padding: 10px 12px; border-radius: 12px; }
 .order-tile { min-width: 52px; height: 50px; padding: 0 12px; font-size: 22px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .order-tile:disabled { opacity: 0.25; }
 .order-line .order-tile:disabled { opacity: 1; }
+
+/* Character page: radicals */
+.radicals { padding-top: 6px; padding-bottom: 6px; }
+.radical-hint { margin: 6px 0 8px; font-weight: 600; }
+.radical-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; text-align: left; font: inherit; }
+.radical-row:last-child { border-bottom: 0; }
+.radical-mini { width: 44px; height: 44px; flex: none; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,0.08)); }
+.radical-mini .radical-rest { fill: var(--ink); opacity: 0.16; }
+.radical-part { font-size: 26px; min-width: 34px; text-align: center; }
+.radical-meaning { font-weight: 700; }
+.radical-mini .accent-fill { fill: var(--accent); }
