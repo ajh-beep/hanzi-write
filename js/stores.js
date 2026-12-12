@@ -26,7 +26,7 @@ function saveSettings() { Storage.set('settings', Settings); }
 const HanziData = {
   all: [], byLevel: {}, byChar: new Map(), searchKeys: [], strokes: null, strokesLoaded: false, levels: [1, 2, 3, 4, 5, 6],
   async load(base) {
-    const res = await fetch(base + 'data/hanzi_index.json?v=2');   // bump ?v when the file changes, to get past cached copies
+    const res = await fetch(base + 'data/hanzi_index.json?v=3');   // bump ?v when the file changes, to get past cached copies
     const entries = await res.json();
     this.all = entries;
     this.byLevel = {};
@@ -245,7 +245,7 @@ StudyLog.seed();
 const Components = {
   chars: {}, parts: {}, loaded: false,
   async load(base) {
-    const d = await fetch(base + 'data/components.json?v=1').then(r => r.json());   // bump ?v when the file changes
+    const d = await fetch(base + 'data/components.json?v=2').then(r => r.json());   // bump ?v when the file changes
     Object.assign(this, { chars: d.c, parts: d.p, loaded: true });
   },
   of(c) { return this.chars[c] ?? null; },
