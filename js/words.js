@@ -13,7 +13,7 @@ const WordData = {
       return ok(first) ? first : fetch(base + path, { cache: 'reload' }).then(r => r.json());
     };
     const [words, topics] = await Promise.all([
-      get('data/words.json', d => Array.isArray(d) && d.length > 0),
+      get('data/words.json?v=2', d => Array.isArray(d) && d.length > 0),
       get('data/topics.json', d => d && Array.isArray(d.topics) && d.words && typeof d.words === 'object'),
     ]);
     this.all = words;
