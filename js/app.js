@@ -1050,7 +1050,13 @@ class GrammarPointScreen {
   practise() {
     const p = this.point;
     const tasks = GrammarDrills.make(p, 6, Sentences.generator());
-    if (!tasks.length) { toast('This point has no practice yet.'); return; }
+    if (!tasks.length) {
+      if (!p.drill) { toast('This point has no practice yet.'); return; }
+      const knows = KnownWords.make();
+      const need = p.drill.w.filter(w => !knows(w));
+      toast(need.length ? `Learn ${need.join(' and ')} first to practise this point.` : 'Learn a few more words first to practise this point.');
+      return;
+    }
     App.present(new GrammarSession(p, tasks, { onFinish: results => Grammar.record(p, results.filter(Boolean).length, results.length) }));
   }
 }

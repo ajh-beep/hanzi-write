@@ -22,30 +22,38 @@ const TodayPlan = {
   clear() { Storage.set('today', null); },
 
   make() {
+    // When many words are waiting to be learned from characters you already know, the day leans
+    // towards words: fewer or no new characters, and a bigger word lesson.
+    const backlog = KnownWords.ready().length;
+    const behind = backlog >= 15, lagging = backlog >= 8;
+    const newChars = behind ? 0 : lagging ? Math.ceil(Settings.newPerSession / 2) : Settings.newPerSession;
     const writable = c => !HanziData.strokesLoaded || !!HanziData.strokeData(c);
     const chars = HanziData.all.filter(hz => hz.l <= Settings.newMaxLevel && Progress.status(hz.c) === 'new' && writable(hz.c))
-      .slice(0, Settings.newPerSession).map(hz => hz.c);
+      .slice(0, newChars).map(hz => hz.c);
     const planned = new Set(chars);
     const knows = c => Progress.status(c) !== 'new' || planned.has(c);
 
-    // Words: first the ones today's characters unlock, then others you can already read.
+    // Words: first the ones today's characters unlock, then others you can already read, most common first.
     let words = [];
     if (WordData.loaded) {
-      const target = Math.min(Math.max(Settings.wordsPerSession, 2), 6);
+      const base = Math.max(Settings.wordsPerSession, 2);
+      const target = behind ? Math.min(base + 4, 10) : Math.min(base, 6);
       const fresh = WordData.all.filter(w => w.l <= Settings.wordMaxLevel && WordProgress.status(w.w) === 'new' && w.chars.every(knows) && Lessons.writable(w));
       words = fresh.filter(w => w.chars.some(c => planned.has(c))).slice(0, target);
-      if (words.length < Math.min(3, target)) words = words.concat(fresh.filter(w => !words.includes(w)).slice(0, Math.min(3, target) - words.length));
+      const least = lagging ? target : Math.min(3, target);
+      if (words.length < least) words = words.concat(fresh.filter(w => !words.includes(w)).slice(0, least - words.length));
       words = words.sort((a, b) => a.rank - b.rank).map(w => w.w);
     }
 
-    // Grammar: the next point you haven't practised, preferring one whose practice sentences can
-    // use today's characters.
-    const gen = new SentenceGenerator(knows);
+    // Grammar: the next point you haven't practised whose practice can be made only from words
+    // you'll know, preferring one whose sentences use today's characters and words.
+    const gen = new SentenceGenerator(knows, KnownWords.make(knows, new Set(words)));
     const uses = d => hanziIn(d.sentence.chinese).filter(c => planned.has(c)).length + words.filter(w => d.sentence.chinese.includes(w)).length * 2;
     let grammar = null, drafts = [];
-    const candidates = Grammar.all.filter(p => !Grammar.practised(p)).slice(0, 6);
+    const candidates = Grammar.all.filter(p => !Grammar.practised(p)).slice(0, 12);
     let best = -Infinity;
     candidates.forEach((p, i) => {
+      if (GrammarDrills.make(p, 6, gen).length < 4) return;
       const made = p.practice ? gen.generate(8, new Set(), 1500, p.practice) : [];
       const score = (made.length >= 3 ? 20 : 0) + made.filter(d => uses(d) > 0).length * 3 - i * 2;
       if (score > best) { best = score; grammar = p; drafts = made; }
@@ -57,7 +65,7 @@ const TodayPlan = {
     const best1 = pick(drafts) ?? (grammar ? null : pick(gen.generate(20, new Set(), 2000)));
     if (best1) goal = { zh: best1.sentence.chinese, en: best1.sentence.english };
     else if (grammar) {
-      const ex = grammar.examples.filter(e => hanziIn(e.zh).every(knows)).sort((a, b) => hanziIn(a.zh).length - hanziIn(b.zh).length)[0];
+      const ex = grammar.examples.filter(e => gen.knowsText(e.zh)).sort((a, b) => hanziIn(a.zh).length - hanziIn(b.zh).length)[0];
       if (ex) goal = { zh: ex.zh, en: ex.en };
     }
 

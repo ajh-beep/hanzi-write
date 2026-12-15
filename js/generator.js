@@ -18,10 +18,11 @@ class Sentence {
   get answers() { return [this.chinese, ...this.alternatives].map(hanziIn); }
 }
 
-/// The lexicon cut down to words whose characters the learner knows.
+/// The lexicon cut down to words the learner knows: every character learned and, with
+/// `knowsWord`, the word itself known (see KnownWords).
 class Vocabulary {
-  constructor(knowsCharacter) {
-    const knows = word => hanziIn(word).every(knowsCharacter);
+  constructor(knowsCharacter, knowsWord = null) {
+    const knows = word => hanziIn(word).every(knowsCharacter) && (!knowsWord || knowsWord(word));
     this.knows = knows;
     this.pronouns = Lexicon.pronouns.filter(x => knows(x.zh));
     this.roles = Lexicon.roles.filter(x => knows(x.zh));
@@ -73,7 +74,17 @@ const MEASURE_WORDS = chars('个本张只把辆件条部封杯碗瓶块双');
 const NUMBER_CHARS = chars('一两二三四五六七八九十几这那');
 
 class SentenceGenerator {
-  constructor(knowsCharacter) { this.vocab = new Vocabulary(knowsCharacter); }
+  constructor(knowsCharacter, knowsWord = null) {
+    this.vocab = new Vocabulary(knowsCharacter, knowsWord);
+    this.knowsWord = knowsWord;
+  }
+
+  /// Whether every word in `zh`, split the way Explain and Read show it, is one the learner knows.
+  knowsText(zh) {
+    if (!this.knowsWord) return hanziIn(zh).every(c => this.vocab.knows(c));
+    Explainer.loadWords();
+    return hanziIn(zh).every(c => this.vocab.knows(c)) && Explainer.split(zh).every(this.knowsWord);
+  }
 
   /// Up to `count` new sentences not in `seen`; with `grammar`, only ones practising that point.
   generate(count, seen = new Set(), attempts = 600, grammar = null) {
@@ -99,7 +110,7 @@ class SentenceGenerator {
     const s = b[PATTERNS[pattern][1]]();
     if (!s) return null;
     const hz = s.hanzi;
-    if (hz.length < 2 || hz.length > 14 || !hz.every(h => this.vocab.knows(h))) return null;
+    if (hz.length < 2 || hz.length > 14 || !this.knowsText(s.chinese)) return null;
     const g = SentenceGenerator.grammarOf(s.chinese, pattern);
     b.tags.forEach(t => g.add(t));
     s.grammar = g;

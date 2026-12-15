@@ -106,7 +106,9 @@ const GrammarDrills = {
   make(point, count = 6, gen = null) {
     const d = point.drill;
     if (!d) return [];
-    const examples = point.examples.map((ex, i) => ({ zh: ex.zh, en: ex.en, py: ex.py, bad: d.bad[i] ?? [] }));
+    // Only sentences made of words you know.
+    const known = zh => !gen || gen.knowsText(zh);
+    const examples = point.examples.map((ex, i) => ({ zh: ex.zh, en: ex.en, py: ex.py, bad: d.bad[i] ?? [] })).filter(ex => known(ex.zh));
     let made = [];
     try { made = point.practice && gen ? gen.generate(4, new Set(), 3000, point.practice) : []; } catch { made = []; }
     const generated = made.map(dr => ({ zh: dr.sentence.chinese, en: dr.sentence.english, alts: dr.sentence.alternatives, bad: [] }));
@@ -144,7 +146,7 @@ const GrammarDrills = {
         return null;
       },
       contrast: () => {
-        if (!d.pair || d.pair.length < 2) return null;
+        if (!d.pair || d.pair.length < 2 || !d.pair.every(x => known(x.zh))) return null;
         const k = randInt(2);
         return { kind: 'contrast', s: d.pair[k], other: d.pair[1 - k], options: shuffle(d.pair.map(x => x.zh)) };
       },

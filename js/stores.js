@@ -307,6 +307,47 @@ const Grammar = {
   resetAll() { this.items = {}; Storage.set('grammar', this.items); },
 };
 
+// ---- Known words ----
+/// Which words the learner knows, so practice only uses those: a single character once it's
+/// learned, an HSK word once it's learned in Words, and anything else (看书, 中国人) when every
+/// word it's made of is known. `knowsChar` and `extra` (words about to be learned) let Today plan
+/// ahead. Returns a cached word → known test.
+const OPAQUE_WORDS = new Set(['火车', '美国', '英国', '法国', '德国', '日本', '上海', '北京', '日语', '英语', '法语', '汉字', '可乐', '作家', '明年', '今年', '去年']);
+const KnownWords = {
+  make(knowsChar = c => Progress.status(c) !== 'new', extra = new Set()) {
+    const cache = new Map();
+    const hsk = w => typeof WordData !== 'undefined' && WordData.loaded && !!WordData.word(w);
+    const learned = Object.keys(WordProgress.items).filter(w => WordProgress.status(w) !== 'new').concat([...extra]);
+    const knows = w => {
+      if (cache.has(w)) return cache.get(w);
+      const cs = hanziIn(w), whole = cs.join('');
+      let ok = true;
+      if (cs.length === 1) ok = knowsChar(cs[0]);
+      else if (cs.length > 1 && hsk(whole)) ok = extra.has(whole) || WordProgress.status(whole) !== 'new';
+      // Names and words whose meaning can't be told from their characters, and that the Words tab
+      // doesn't teach: known only inside a word you've learned (火车 in 火车站).
+      else if (OPAQUE_WORDS.has(whole)) ok = learned.some(x => x.includes(whole));
+      else {
+        // Split into the longest HSK words, each of which must be known.
+        for (let i = 0; i < cs.length && ok;) {
+          let len = Math.min(4, cs.length - i);
+          while (len > 1 && !hsk(cs.slice(i, i + len).join(''))) len--;
+          ok = knows(cs.slice(i, i + len).join(''));
+          i += len;
+        }
+      }
+      cache.set(w, ok);
+      return ok;
+    };
+    return knows;
+  },
+  /// HSK words you could learn now (every character known) that you haven't learned yet.
+  ready() {
+    if (typeof WordData === 'undefined' || !WordData.loaded) return [];
+    return WordData.all.filter(w => w.l <= Settings.wordMaxLevel && WordProgress.status(w.w) === 'new' && WordData.unlocked(w) && Lessons.writable(w));
+  },
+};
+
 // ---- Sentence tasks ----
 const TASK_KINDS = ['build', 'write', 'chooseMissing', 'writeMissing', 'meaning'];
 const TASK_TITLES = {
@@ -335,7 +376,7 @@ const Sentences = {
   _keys: null,
   get keys() { return this._keys ??= new Set(this.saved.keys); },
   get seenCount() { return this.saved.count; },
-  generator() { return new SentenceGenerator(c => Progress.status(c) !== 'new'); },
+  generator() { return new SentenceGenerator(c => Progress.status(c) !== 'new', KnownWords.make()); },
   canMakeSentence(gen) { return gen.generate(1, this.keys, 400).length > 0; },
   /// `favour`: words or characters to bring in first (Today's new ones), each in up to two sentences;
   /// `grammar`: a grammar point's practice id to bring in next.
