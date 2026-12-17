@@ -19,6 +19,28 @@ const TodayPlan = {
     return p;
   },
   save(p) { Storage.set('today', p); },
+
+  /// Pull to refresh: any part of today's plan you've already done, here or on its own page, is
+  /// swapped for the next characters, words or grammar point, and the review step catches up with
+  /// anything that has come due. Returns the names of the parts that changed.
+  refill() {
+    const p = this.current();
+    if (!p) return [];
+    const fresh = this.make();
+    const changed = [];
+    if (p.chars.some(c => Progress.status(c) !== 'new') && fresh.chars.join() !== p.chars.join()) { p.chars = fresh.chars; changed.push('characters'); }
+    if (p.words.some(w => WordProgress.status(w) !== 'new') && fresh.words.join() !== p.words.join()) { p.words = fresh.words; changed.push('words'); }
+    const point = p.grammar ? Grammar.point(p.grammar) : null;
+    const prog = point ? Grammar.items[point.id] : null;
+    const grammarDone = !point || ((prog?.practiceCount ?? 0) > p.grammarBase && prog.lastScore >= 0.8);
+    if (grammarDone && fresh.grammar && fresh.grammar !== p.grammar) {
+      p.grammar = fresh.grammar; p.grammarBase = fresh.grammarBase; changed.push('grammar');
+    }
+    if (changed.length) p.goal = fresh.goal;
+    p.reviewAt = Date.now();
+    this.save(p);
+    return changed;
+  },
   clear() { Storage.set('today', null); },
 
   make() {
@@ -79,6 +101,12 @@ const TodayPlan = {
 
 class TodayHome {
   constructor() { this.title = 'Today'; }
+
+  onPull() {
+    const changed = TodayPlan.refill();
+    this.refresh();
+    if (changed.length) toast(`Next ${changed.join(' and ').replace(/ and (?=.* and )/, ', ')} added`);
+  }
 
   mark(key, value) { const p = TodayPlan.get(); p[key] = value; TodayPlan.save(p); }
 

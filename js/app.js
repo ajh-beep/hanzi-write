@@ -91,6 +91,7 @@ function mountScreen(screen, lead) {
   const rightBox = h('div', { class: 'bar-right' });
   const header = h('header', { class: 'topbar' }, h('div', { class: 'bar-left' }, left), title, rightBox);
   const body = h('div', { class: 'scroll' });
+  if (screen.onPull) pullToRefresh(body, () => screen.onPull());
   // Writing screens fill the height so the board shrinks to keep its buttons on screen.
   const inner = h('div', { class: screen.fill ? 'content fill' : 'content' });
   body.append(inner);
@@ -105,6 +106,37 @@ function mountScreen(screen, lead) {
   screen.restoreScroll = () => { body.scrollTop = screen._scroll ?? 0; };
   fill();
   return h('div', { class: 'screen' }, header, body);
+}
+
+/// Pull down from the top of `el` to run `action`, with a spinner that follows the finger.
+function pullToRefresh(el, action) {
+  const spin = h('span', { class: 'pull-spin' });
+  const mark = h('div', { class: 'pull', 'aria-hidden': 'true' }, spin);
+  el.prepend(mark);
+  const limit = 64;
+  let y0 = null, dy = 0;
+  const set = d => { mark.style.height = `${d}px`; mark.style.opacity = String(Math.min(1, d / limit)); spin.style.transform = `rotate(${d * 5}deg)`; };
+  el.addEventListener('touchstart', e => {
+    y0 = el.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+    dy = 0;
+    mark.classList.remove('settle');
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = Math.max(0, (e.touches[0].clientY - y0) * 0.5);
+    if (el.scrollTop > 0) { y0 = null; set(0); return; }
+    set(Math.min(dy, limit * 1.3));
+    mark.classList.toggle('ready', dy >= limit);
+  }, { passive: true });
+  el.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    y0 = null;
+    mark.classList.add('settle');
+    if (dy < limit) { set(0); return; }
+    set(44);
+    spin.classList.add('spinning');
+    setTimeout(() => { action(); spin.classList.remove('spinning'); mark.classList.remove('ready'); set(0); }, 450);
+  });
 }
 
 function primaryButton(text, onclick, disabled = false) {
