@@ -765,6 +765,25 @@ class SentenceSession {
     }
   }
 
+  /// Writing every character of a word you've learned counts as a review of that word, graded by
+  /// its worst character. `grades`: sentence character index → grade.
+  creditWritten(sentence, grades) {
+    const hz = sentence.hanzi, text = hz.join('');
+    const rank = { again: 0, good: 1, perfect: 2 };
+    for (const w of Sentences.learnedWordsIn(sentence)) {
+      if (this.reviewed.includes(w)) continue;
+      const len = Array.from(w).length;
+      for (let at = text.indexOf(w); at >= 0; at = text.indexOf(w, at + 1)) {
+        const gs = [...Array(len).keys()].map(i => grades[at + i]);
+        if (gs.some(g => !g)) continue;
+        const grade = gs.reduce((a, b) => (rank[b] < rank[a] ? b : a));
+        WordProgress.record(w, grade, true);
+        this.reviewed.push(w);
+        break;
+      }
+    }
+  }
+
   content() {
     if (this.index >= this.tasks.length) return this.summary();
     const task = this.tasks[this.index];
@@ -778,9 +797,10 @@ class SentenceSession {
   }
 
   question(task) {
-    const done = ok => {
+    const done = (ok, grades = null) => {
       this.results.push(ok);
       StudyLog.log('sentences');
+      if (grades) this.creditWritten(task.sentence, grades);
       if (ok) this.creditWords(task.sentence);
       this.index++;
       if (this.index >= this.tasks.length) this.onFinish?.(this.results);
@@ -894,7 +914,7 @@ function selectQuestion(sentence, targets, distractors, onFinish, onExplain, { o
 function writeQuestion(sentence, targets, onFinish, onExplain) {
   const hz = sentence.hanzi;
   let step = 0, session = null;
-  const results = [];
+  const results = [], grades = {};
   const root = h('div', { class: 'question' });
   const make = () => {
     const c = hz[targets[step]];
@@ -912,12 +932,12 @@ function writeQuestion(sentence, targets, onFinish, onExplain) {
     });
     setKids(root, sentenceSlots(sentence, entries, states),
       session ? writingArea(session, {
-        onChecked: s => { results.push(s.allCorrect); Progress.record(s.hanzi.c, s.grade, true); render(); },
+        onChecked: s => { results.push(s.allCorrect); grades[targets[step]] = s.grade; Progress.record(s.hanzi.c, s.grade, true); render(); },
         result: s => h('div', { class: 'stack tight center' },
           h('p', { class: s.allCorrect ? 'jade strong' : 'cinnabar strong' }, s.allCorrect ? 'Correct' : s.summary),
           h('div', { class: 'actions' }, isLast() ? explainButton(onExplain) : null,
             primaryButton(isLast() ? 'Continue' : 'Next character', () => {
-              if (isLast()) onFinish(results.every(Boolean)); else { step++; make(); render(); }
+              if (isLast()) onFinish(results.every(Boolean), grades); else { step++; make(); render(); }
             }))),
       }) : loading('Loading strokes…'));
   };
