@@ -14,8 +14,14 @@ const TodayPlan = {
   /// Today's plan if one has been made, without making one.
   current() {
     const p = Storage.get('today', null);
-    if (!p || p.day !== dayKey() || p.v !== 1) return null;
+    if (!p || p.day !== dayKey() || (p.v !== 1 && p.v !== 2)) return null;
     if (!p.reviewAt) { p.reviewAt = Date.now(); this.save(p); }
+    // Plans from before new characters were always included may have none: top them up once.
+    if (p.v === 1 && HanziData.all.length && WordData.loaded) {
+      p.v = 2;
+      if (!p.chars.length) { const fresh = this.make(); p.chars = fresh.chars; }
+      this.save(p);
+    }
     return p;
   },
   save(p) { Storage.set('today', p); },
@@ -28,7 +34,7 @@ const TodayPlan = {
     if (!p) return [];
     const fresh = this.make();
     const changed = [];
-    if (p.chars.some(c => Progress.status(c) !== 'new') && fresh.chars.join() !== p.chars.join()) { p.chars = fresh.chars; changed.push('characters'); }
+    if ((!p.chars.length || p.chars.some(c => Progress.status(c) !== 'new')) && fresh.chars.join() !== p.chars.join()) { p.chars = fresh.chars; changed.push('characters'); }
     if (p.words.some(w => WordProgress.status(w) !== 'new') && fresh.words.join() !== p.words.join()) { p.words = fresh.words; changed.push('words'); }
     const point = p.grammar ? Grammar.point(p.grammar) : null;
     const prog = point ? Grammar.items[point.id] : null;
@@ -45,13 +51,15 @@ const TodayPlan = {
 
   make() {
     // When many words are waiting to be learned from characters you already know, the day leans
-    // towards words: fewer or no new characters, and a bigger word lesson.
+    // towards words with a bigger word lesson, but always keeps some new characters.
     const backlog = KnownWords.ready().length;
     const behind = backlog >= 15, lagging = backlog >= 8;
-    const newChars = behind ? 0 : lagging ? Math.ceil(Settings.newPerSession / 2) : Settings.newPerSession;
+    const newChars = behind ? Math.max(1, Math.ceil(Settings.newPerSession / 2)) : Settings.newPerSession;
     const writable = c => !HanziData.strokesLoaded || !!HanziData.strokeData(c);
-    const chars = HanziData.all.filter(hz => hz.l <= Settings.newMaxLevel && Progress.status(hz.c) === 'new' && writable(hz.c))
-      .slice(0, newChars).map(hz => hz.c);
+    // New characters come from the chosen HSK range; once that's all learned, from the next level up.
+    const unlearned = HanziData.all.filter(hz => Progress.status(hz.c) === 'new' && writable(hz.c));
+    const level = Math.max(Settings.newMaxLevel, Math.min(...unlearned.map(hz => hz.l)));
+    const chars = unlearned.filter(hz => hz.l <= level).slice(0, newChars).map(hz => hz.c);
     const planned = new Set(chars);
     const knows = c => Progress.status(c) !== 'new' || planned.has(c);
 
@@ -92,7 +100,7 @@ const TodayPlan = {
     }
 
     return {
-      v: 1, day: dayKey(), round: 1, reviewAt: Date.now(), chars, words, goal,
+      v: 2, day: dayKey(), round: 1, reviewAt: Date.now(), chars, words, goal,
       grammar: grammar?.id ?? null, grammarBase: grammar ? Grammar.items[grammar.id]?.practiceCount ?? 0 : 0,
       sentencesDone: false,
     };
